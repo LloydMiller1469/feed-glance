@@ -71,6 +71,21 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # A FreshRSS server for checking sync (the emulator reaches it at 10.0.2.2:8080)
+      - name: Start a FreshRSS server
+        continue-on-error: true
+        run: |
+          docker run -d --name freshrss -p 8080:80 -e TZ=UTC \
+            -e FRESHRSS_INSTALL='--api-enabled --base-url http://10.0.2.2:8080 --default-user test --language en' \
+            -e FRESHRSS_USER='--api-password apitest123 --email test@example.com --language en --password testtest123 --user test' \
+            freshrss/freshrss:latest
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/ >/dev/null && break; sleep 2; done
+          printf '<?xml version="1.0"?><opml version="2.0"><body><outline text="Tech"><outline type="rss" text="Hacker News" xmlUrl="https://hnrss.org/frontpage"/></outline></body></opml>' > feeds.opml
+          docker cp feeds.opml freshrss:/tmp/feeds.opml
+          docker exec --user www-data freshrss php cli/import-for-user.php --user test --filename /tmp/feeds.opml || true
+          docker exec --user www-data freshrss php cli/actualize-user.php --user test || true
+          curl -s -d Email=test -d Passwd=apitest123 http://localhost:8080/api/greader.php/accounts/ClientLogin | head -c 40; echo
+
       - name: Launch test on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:

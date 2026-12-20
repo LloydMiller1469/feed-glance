@@ -313,4 +313,23 @@ if tapText "id/discoverInput"; then
   shot LiveSearch
 fi
 
+# 10. Sync with the FreshRSS server running beside the emulator (informational)
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es open sync
+sleep 4
+if tapText "~Server address"; then
+  adb shell input text "http://10.0.2.2:8080"
+  tapText "~Username" && adb shell input text "test"
+  tapText "~API password" && adb shell input text "apitest123"
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  tapText "Connect"
+  for i in $(seq 1 20); do sleep 2; [ -n "$(find_xy '~Syncing with')" ] && break; done
+  sleep 6
+  crashed "sync" && FAIL=1
+  shot Sync
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+  tapText "Feeds"; sleep 3
+  shot SyncFeeds
+fi
+
 exit $FAIL

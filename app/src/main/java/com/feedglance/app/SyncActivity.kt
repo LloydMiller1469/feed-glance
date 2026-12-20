@@ -86,7 +86,7 @@ class SyncActivity : PageActivity() {
         val c = card()
         c.addView(header(name.take(1), name, sub) { open = if (open == key) null else key; rebuild() })
         if (open == key) {
-            val server = serverLabel?.let { field(it, null, password = false, url = true).also { (box, edit) -> edit.hint = serverHint; c.addView(box) } }
+            val server = serverLabel?.let { field(it, null, password = false, url = true).also { (box, _) -> box.placeholderText = serverHint; c.addView(box) } }
             val (userBox, user) = field(userLabel, null, password = false, url = false)
             c.addView(userBox)
             val (secretBox, secret) = field(secretLabel, null, password = true, url = false)

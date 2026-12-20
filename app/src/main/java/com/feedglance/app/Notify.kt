@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
  * Notifications: a daily digest at a time you choose, and straight-away alerts for feeds you pick.
  * Alerts that arrive in quiet hours wait until they end.
  */
+@android.annotation.SuppressLint("MissingPermission")   // every post checks allowed() first
 object Notify {
     const val DIGEST = "digest"
     const val ALERTS = "alerts"
