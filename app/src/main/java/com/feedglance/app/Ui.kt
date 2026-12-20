@@ -60,8 +60,9 @@ fun shortAge(ms: Long, now: Long = System.currentTimeMillis()): String {
 }
 
 /** "New post 2 h ago", for a feed's last story. */
-fun agoPhrase(ms: Long): String = DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
-    DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+fun agoPhrase(ms: Long): String =
+    if (System.currentTimeMillis() - ms < 60_000L) "just now"
+    else DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
 
 /** The heading for a day in a list of stories. */
 fun dayLabel(ms: Long, afterHero: Boolean): String {

@@ -218,7 +218,6 @@ class ArticleActivity : AppCompatActivity() {
         save.imageTintList = ColorStateList.valueOf(attrColor(if (s.saved) "colorOnSecondaryContainer" else "colorOnSurfaceVariant"))
         save.contentDescription = if (s.saved) "Saved. Tap to remove from Saved" else "Save for later"
         readButton.text = if (s.read) "Mark unread" else "Mark read"
-        readButton.setIconResource(if (s.read) R.drawable.ic_unread else R.drawable.ic_read)
         val pos = position()
         prev.isEnabled = pos > 0
         prev.alpha = if (pos > 0) 1f else 0.38f

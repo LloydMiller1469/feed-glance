@@ -75,6 +75,8 @@ class StoryList(
     private var loaded = false
     private var spinner: ObjectAnimator? = null
     private var refreshIcon: ImageButton? = null
+    /** The story in the big card, kept there while you read and come back. */
+    private var heroId: Long? = null
     /** Stories already marked read by scrolling past them, so each is only marked once. */
     private val scrolledPast = HashSet<Long>()
 
@@ -122,6 +124,7 @@ class StoryList(
             }
             loaded = true
             scrolledPast.clear()
+            heroId = null
             build()
         }
     }
@@ -157,8 +160,10 @@ class StoryList(
             var rest = stories
             if (mode == Mode.TODAY) {
                 val pictures = prefs.picturesAllowed()
-                val hero = stories.take(12).firstOrNull { !it.read && pictures && it.imageUrl != null }
+                val hero = stories.firstOrNull { it.id == heroId }
+                    ?: stories.take(12).firstOrNull { !it.read && pictures && it.imageUrl != null }
                     ?: stories.firstOrNull { !it.read } ?: stories.first()
+                heroId = hero.id
                 out += Row.Hero(hero)
                 rest = stories - hero
             }

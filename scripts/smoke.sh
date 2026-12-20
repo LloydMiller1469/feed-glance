@@ -89,6 +89,12 @@ if tapText "Small websites are having a moment again"; then
   shot Article
   up; up; shot ArticleVideo
   up; up; shot ArticleLower
+  # A picture in the article opens full screen
+  if tapText "A link page with stacked buttons" || tapText "A personal homepage"; then
+    sleep 3; crashed "picture viewer" && FAIL=1; shot Viewer
+    adb shell input swipe $((W * 5 / 6)) $((H / 2)) $((W / 6)) $((H / 2)) 250; sleep 2; shot ViewerNext
+    adb shell input keyevent KEYCODE_BACK; sleep 2
+  fi
   tapText "Text, pictures and video" && sleep 2 && { crashed "reading panel" && FAIL=1; shot ReadingPanel; adb shell input keyevent KEYCODE_BACK; sleep 1; }
   tapText "Next" && sleep 3 && { crashed "next story" && FAIL=1; shot ArticleNext; }
   adb shell input keyevent KEYCODE_BACK; sleep 2
@@ -156,15 +162,27 @@ sleep 4
 if tapText "id/discoverInput"; then
   adb shell input text "https://hnrss.org/frontpage"
   adb shell input keyevent KEYCODE_ENTER
-  sleep 10
+  for i in $(seq 1 15); do sleep 2; [ -n "$(find_xy '~Follow Hacker News')" ] && break; done
   crashed "live search" && FAIL=1
   shot LiveFound
-  tapText "Follow Hacker News: Front Page" || tapText "~Follow "
-  sleep 10
-  crashed "live follow" && FAIL=1
-  shot LiveFollowed
-  tapText "Today"; sleep 6
-  shot LiveToday
+  if tapText "~Follow Hacker News"; then
+    for i in $(seq 1 15); do sleep 2; [ -n "$(find_xy '~Following Hacker News')" ] && break; done
+    crashed "live follow" && FAIL=1
+    shot LiveFollowed
+    tapText "Today"; sleep 8
+    shot LiveToday
+    tapText "Feeds"; sleep 3
+    shot LiveFeeds
+  else
+    echo "::warning::Couldn't follow a live feed (network?)"
+  fi
+  # A search by name, through the feed directory
+  tapText "Discover"; sleep 2
+  tapText "Clear"; sleep 1
+  tapText "id/discoverInput" && adb shell input text "smitten%skitchen" && adb shell input keyevent KEYCODE_ENTER
+  sleep 12
+  crashed "live name search" && FAIL=1
+  shot LiveSearch
 fi
 
 exit $FAIL
