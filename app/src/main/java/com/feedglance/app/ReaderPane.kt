@@ -351,6 +351,11 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         next.iconTint = ColorStateList.valueOf(p.onAccent)
         if (!host.sideBySide) {
             val apply = {
+                // The bars take the page's colour (newer Android draws the page behind them anyway)
+                @Suppress("DEPRECATION")
+                activity.window.statusBarColor = p.background
+                @Suppress("DEPRECATION")
+                activity.window.navigationBarColor = p.background
                 val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
                 bars.isAppearanceLightStatusBars = !p.dark
                 bars.isAppearanceLightNavigationBars = !p.dark

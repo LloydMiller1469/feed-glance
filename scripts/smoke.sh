@@ -192,7 +192,6 @@ sleep 2
 if tapText "Add a word or phrase"; then
   adb shell input text "crypto"; sleep 1
   tapText "Add"; sleep 2
-  adb shell input keyevent KEYCODE_BACK; sleep 1
 fi
 crashed "mute words" && FAIL=1
 shot Mute
