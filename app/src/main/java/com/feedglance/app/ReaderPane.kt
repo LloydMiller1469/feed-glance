@@ -215,7 +215,8 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         return if (full != null && Readable.textLength(full) > Readable.textLength(best)) full else best
     }
 
-    fun render(s: Story = story ?: return) {
+    fun render(story: Story? = this.story) {
+        val s = story ?: return
         val p = palette
         val colours = Readable.Colours(text = hex(p.text), muted = hex(p.muted), background = hex(p.background),
             accent = hex(p.accent), card = hex(p.card), quote = hex(p.quote), onQuote = hex(p.onQuote),
