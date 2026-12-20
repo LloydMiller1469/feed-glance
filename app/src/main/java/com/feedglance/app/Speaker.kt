@@ -157,6 +157,7 @@ class Speaker(private val pane: ReaderPane) : TextToSpeech.OnInitListener {
         status = TextView(context).apply { textSize = 12f; setTextColor(p.onChip); alpha = 0.8f }
         texts.addView(status)
         top.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         fun button(icon: Int, label: String, click: () -> Unit) = ImageButton(context).apply {
             setImageResource(icon); contentDescription = label
             imageTintList = ColorStateList.valueOf(p.onChip)
@@ -166,12 +167,12 @@ class Speaker(private val pane: ReaderPane) : TextToSpeech.OnInitListener {
             setOnClickListener { click() }
             Motion.press(this)
         }
-        top.addView(button(R.drawable.ic_back15, "Back a paragraph") { if (ready) speakFrom(index - 1) }, LinearLayout.LayoutParams(context.dp(44), context.dp(44)))
+        controls.addView(button(R.drawable.ic_back15, "Back a paragraph") { if (ready) speakFrom(index - 1) }, LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
         playButton = button(R.drawable.ic_pause, "Pause") { if (playing) pause() else if (ready) speakFrom(index) }.apply {
             backgroundTintList = ColorStateList.valueOf(p.accent); imageTintList = ColorStateList.valueOf(p.onAccent)
         }
-        top.addView(playButton, LinearLayout.LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = context.dp(2); marginEnd = context.dp(2) })
-        top.addView(button(R.drawable.ic_fwd30, "Next paragraph") { if (ready) speakFrom(index + 1) }, LinearLayout.LayoutParams(context.dp(44), context.dp(44)))
+        controls.addView(playButton, LinearLayout.LayoutParams(context.dp(52), context.dp(52)).apply { marginStart = context.dp(20); marginEnd = context.dp(20) })
+        controls.addView(button(R.drawable.ic_fwd30, "Next paragraph") { if (ready) speakFrom(index + 1) }, LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
         speedButton = MaterialButton(context, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             text = formatSpeed(prefs.speechRate); setTextColor(p.onChip); minWidth = 0; minimumWidth = 0
             insetTop = 0; insetBottom = 0; setPadding(context.dp(8), 0, context.dp(8), 0)
@@ -184,6 +185,7 @@ class Speaker(private val pane: ReaderPane) : TextToSpeech.OnInitListener {
         }
         top.addView(speedButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44)))
         c.addView(top)
+        c.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(4) })
         progress = LinearProgressIndicator(context).apply {
             max = 100; trackCornerRadius = context.dp(3); trackThickness = context.dp(4)
             setIndicatorColor(p.accent); trackColor = p.track

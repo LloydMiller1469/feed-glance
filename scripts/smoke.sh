@@ -62,6 +62,16 @@ tapText() {
   echo "(couldn't find \"$1\" on screen)"; return 1
 }
 
+# Like tapText, scrolling down the list up to four times to find it
+tapScroll() {
+  for i in 1 2 3 4 5; do
+    XY=$(find_xy "$1")
+    if [ -n "$XY" ]; then adb shell input tap $XY; return 0; fi
+    adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 4 / 10)) 300; sleep 1
+  done
+  echo "(couldn't find \"$1\" even after scrolling)"; return 1
+}
+
 read W H < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr 'x' ' ')
 X=$((W / 2)); Y1=$((H * 7 / 10)); Y2=$((H * 3 / 10))
 up() { adb shell input swipe $X $Y1 $X $Y2 400; sleep 1; }
@@ -233,7 +243,7 @@ fi
 
 # 6d. Podcasts: the episode list, playing, the mini player, the reader's player and the media notification
 start --es open feeds
-if tapText "The Small Web Show"; then
+if tapScroll "The Small Web Show"; then
   sleep 3
   crashed "podcast" && FAIL=1
   shot Podcast

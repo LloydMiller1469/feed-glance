@@ -134,7 +134,7 @@ class NotifySettingsActivity : PageActivity() {
                     if (days.any { it == '1' }) { prefs.digestDays = String(days); Notify.scheduleDigest(this@NotifySettingsActivity); rebuild() }
                 }
             }
-            row.addView(b, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(3); marginEnd = dp(3) })
+            row.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
         }
         return row
     }

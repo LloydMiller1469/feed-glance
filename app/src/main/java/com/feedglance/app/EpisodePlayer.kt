@@ -81,6 +81,7 @@ class EpisodePlayer(private val activity: AppCompatActivity, private val pane: R
         time = TextView(context).apply { textSize = 12f; setTextColor(p.onChip); alpha = 0.8f }
         texts.addView(time)
         top.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         fun button(icon: Int, label: String, click: () -> Unit) = ImageButton(context).apply {
             setImageResource(icon); contentDescription = label
             imageTintList = ColorStateList.valueOf(p.onChip)
@@ -90,13 +91,13 @@ class EpisodePlayer(private val activity: AppCompatActivity, private val pane: R
             setOnClickListener { click() }
             Motion.press(this)
         }
-        top.addView(button(R.drawable.ic_back15, "Back 15 seconds") { Podcasts.seekBy(-15_000) }, LinearLayout.LayoutParams(context.dp(44), context.dp(44)))
+        controls.addView(button(R.drawable.ic_back15, "Back 15 seconds") { Podcasts.seekBy(-15_000) }, LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
         play = button(R.drawable.ic_play, "Play episode") {
             val current = pane.story ?: return@button
             if (mine() != null) Podcasts.toggle() else Podcasts.play(activity, current)
         }.apply { backgroundTintList = ColorStateList.valueOf(p.accent); imageTintList = ColorStateList.valueOf(p.onAccent) }
-        top.addView(play, LinearLayout.LayoutParams(context.dp(48), context.dp(48)).apply { marginStart = context.dp(2); marginEnd = context.dp(2) })
-        top.addView(button(R.drawable.ic_fwd30, "Forward 30 seconds") { Podcasts.seekBy(30_000) }, LinearLayout.LayoutParams(context.dp(44), context.dp(44)))
+        controls.addView(play, LinearLayout.LayoutParams(context.dp(52), context.dp(52)).apply { marginStart = context.dp(20); marginEnd = context.dp(20) })
+        controls.addView(button(R.drawable.ic_fwd30, "Forward 30 seconds") { Podcasts.seekBy(30_000) }, LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
         speed = MaterialButton(context, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             setTextColor(p.onChip); minWidth = 0; minimumWidth = 0; insetTop = 0; insetBottom = 0
             setPadding(context.dp(8), 0, context.dp(8), 0); contentDescription = "Playback speed"
@@ -104,6 +105,7 @@ class EpisodePlayer(private val activity: AppCompatActivity, private val pane: R
         }
         top.addView(speed, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(44)))
         c.addView(top)
+        c.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(4) })
         slider = Slider(context).apply {
             valueFrom = 0f; valueTo = maxOf(1f, s.audioDuration.toFloat()); stepSize = 0f
             labelBehavior = com.google.android.material.slider.LabelFormatter.LABEL_GONE

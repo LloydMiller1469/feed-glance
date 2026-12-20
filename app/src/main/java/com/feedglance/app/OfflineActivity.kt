@@ -71,7 +71,7 @@ class OfflineActivity : PageActivity() {
         }
 
         ui.section("Right now")
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, dp(6)) }
         nowButton = MaterialButton(this).apply {
             text = "Download now"; setIconResource(R.drawable.ic_download)
             setOnClickListener { Offline.now(this@OfflineActivity) }
@@ -88,8 +88,8 @@ class OfflineActivity : PageActivity() {
                     }.show()
             }
         }
-        buttons.addView(nowButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
-        buttons.addView(clear, LinearLayout.LayoutParams(0, dp(48), 1f))
+        buttons.addView(nowButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
+        buttons.addView(clear, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(8) })
         content.addView(buttons)
         listOf(nowButton!!, clear).forEach { Motion.press(it) }
         ui.note("Saved stories are always kept for offline reading.")

@@ -27,7 +27,8 @@ class WidgetPreviewActivity : AppCompatActivity() {
             val picture = Widgets.picture(this@WidgetPreviewActivity, data.top)
             for ((views, height) in listOf(Widgets.headlines(this@WidgetPreviewActivity, data) to 300, Widgets.top(this@WidgetPreviewActivity, data, picture) to 180)) {
                 val frame = FrameLayout(this@WidgetPreviewActivity)
-                frame.addView(views.apply(this@WidgetPreviewActivity, frame))
+                // The application context inflates plain views, as a home screen does (AppCompat's would be refused)
+                frame.addView(views.apply(applicationContext, frame))
                 column.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(height)).apply { bottomMargin = dp(20) })
             }
         }

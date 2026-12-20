@@ -166,7 +166,7 @@ object Readable {
 <style>
 :root { color-scheme: light dark; }
 html, body { margin: 0; padding: 0; background: ${c.background}; color: ${c.text}; }
-body { padding: 8px ${margin}px 140px; font-family: $font; font-size: 17px; line-height: $lineHeight; overflow-wrap: break-word; animation: arrive .35s ease-out; }
+body { padding: 8px ${margin}px 240px; font-family: $font; font-size: 17px; line-height: $lineHeight; overflow-wrap: break-word; animation: arrive .35s ease-out; }
 @keyframes arrive { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { body { animation: none; } }
 .speaking { background: ${c.highlight}; border-radius: 8px; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background .2s; }
