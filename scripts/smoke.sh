@@ -4,11 +4,15 @@
 APK=app/build/outputs/apk/release/app-release.apk
 PKG=com.feedglance.app
 adb install -r "$APK"
+# Other apps on the emulator image (Gmail, say) sometimes crash on their own: don't let their dialogs cover the screen
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 adb logcat -c
 FAIL=0
 
 crashed() {
-  if adb logcat -d | grep -q "FATAL EXCEPTION"; then
+  # Only our own app's crashes count
+  if adb logcat -d | grep -A 2 "FATAL EXCEPTION" | grep -q "Process: $PKG"; then
     echo "::error::The app crashed ($1)"
     adb logcat -d | grep -A 40 "FATAL EXCEPTION"
     adb logcat -c
@@ -64,6 +68,7 @@ up() { adb shell input swipe $X $Y1 $X $Y2 400; sleep 1; }
 down() { adb shell input swipe $X $Y2 $X $Y1 400; sleep 1; }
 
 start() {
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
   adb shell am force-stop $PKG
   adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true "$@"
   sleep 5
