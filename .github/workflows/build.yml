@@ -57,6 +57,13 @@ jobs:
           name: FeedGlance-apk
           path: FeedGlance.apk
 
+      # The emulator needs about 8 GB free; the runner's preinstalled tools for other languages aren't needed
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules \
+            /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy /usr/share/swift || true
+          df -h / | tail -1
+
       # Open the app on an Android emulator; a crash stops the release.
       - name: Enable KVM
         run: |
