@@ -14,6 +14,12 @@ crashed() {
     adb logcat -c
     return 0
   fi
+  if [ -z "$(adb shell pidof $PKG)" ]; then
+    echo "::error::The app stopped running ($1)"
+    adb logcat -d | grep -iE "feedglance|chromium|render process|ANR in|has died|lowmemorykiller" | tail -60
+    adb logcat -c
+    return 0
+  fi
   return 1
 }
 
@@ -165,6 +171,15 @@ if tapText "id/discoverInput"; then
   for i in $(seq 1 15); do sleep 2; [ -n "$(find_xy '~Follow Hacker News')" ] && break; done
   crashed "live search" && FAIL=1
   shot LiveFound
+  # Also: the suggestion card follows a real feed straight from its address
+  tapText "Clear"; sleep 1
+  if tapText "Follow"; then
+    for i in $(seq 1 15); do sleep 2; [ -z "$(find_xy 'You might like')" ] && break; done
+    crashed "live suggestion" && FAIL=1
+    shot LiveSuggestion
+  fi
+  tapText "id/discoverInput" && adb shell input text "https://hnrss.org/frontpage" && adb shell input keyevent KEYCODE_ENTER
+  for i in $(seq 1 15); do sleep 2; [ -n "$(find_xy '~Follow Hacker News')" ] && break; done
   if tapText "~Follow Hacker News"; then
     for i in $(seq 1 15); do sleep 2; [ -n "$(find_xy '~Following Hacker News')" ] && break; done
     crashed "live follow" && FAIL=1

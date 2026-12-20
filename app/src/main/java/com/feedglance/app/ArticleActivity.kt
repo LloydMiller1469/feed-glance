@@ -100,6 +100,13 @@ class ArticleActivity : AppCompatActivity() {
                 val url = request.url.toString()
                 return if (Demo.isDemo(url)) Demo.webResponse(this@ArticleActivity, url) else null
             }
+            // If the page's renderer stops (low memory, a bad page), start the reader again instead of closing the app
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                recreate()
+                return true
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
                 com.feedglance.app.openLink(this@ArticleActivity, request.url.toString())
@@ -284,7 +291,7 @@ class ArticleActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        web.destroy()
+        try { web.destroy() } catch (e: Exception) {}
         super.onDestroy()
     }
 

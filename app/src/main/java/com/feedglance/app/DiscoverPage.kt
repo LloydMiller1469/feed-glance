@@ -38,6 +38,7 @@ class DiscoverPage(private val activity: MainActivity, root: View) {
     private val busy = HashSet<String>()
     private var shown: List<FeedSuggestion> = emptyList()
     private var searchJob: Job? = null
+    private var lastQuery: String? = null
 
     init {
         val all = Discovery.topics(activity)
@@ -52,9 +53,12 @@ class DiscoverPage(private val activity: MainActivity, root: View) {
             showTopic(name)
         }
         input.setOnEditorActionListener { _, actionId, event ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)) {
-                search(input.text.toString()); true
-            } else false
+            // The keyboard's search key, or Enter on a hardware keyboard (which also sends a key-up: ignore that)
+            when {
+                actionId == EditorInfo.IME_ACTION_SEARCH -> { search(input.text.toString()); true }
+                event?.keyCode == KeyEvent.KEYCODE_ENTER -> { if (event.action == KeyEvent.ACTION_DOWN) search(input.text.toString()); true }
+                else -> false
+            }
         }
         input.doAfterTextChanged { clear.visibility = if (it.isNullOrEmpty()) View.GONE else View.VISIBLE }
         clear.setOnClickListener {
@@ -102,6 +106,9 @@ class DiscoverPage(private val activity: MainActivity, root: View) {
     fun search(query: String) {
         val q = query.trim()
         if (q.isEmpty()) return
+        // The same search already under way: let it finish
+        if (q == lastQuery && searchJob?.isActive == true) return
+        lastQuery = q
         if (input.text.toString() != q) input.setText(q)
         hideKeyboard()
         topics.clearCheck()
@@ -116,6 +123,8 @@ class DiscoverPage(private val activity: MainActivity, root: View) {
                 val found = Discovery.find(q)
                 shown = found
                 if (found.isEmpty()) showStatus("No feeds found for “$q”. Try other words, or paste the site's address.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 showStatus(if (address) "Couldn't find a feed at that address (${Net.describe(e).replaceFirstChar { it.lowercase() }}). Try the site's home page, or search for it by name."
                     else "Search isn't working right now (${Net.describe(e).replaceFirstChar { it.lowercase() }}). You can still paste a site's address.")
