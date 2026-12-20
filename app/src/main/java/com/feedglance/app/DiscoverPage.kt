@@ -33,6 +33,7 @@ class DiscoverPage(private val activity: MainActivity, root: View) {
     private val pick: MaterialCardView = root.findViewById(R.id.discoverPick)
     private val listTitle: TextView = root.findViewById(R.id.discoverListTitle)
     private val list: LinearLayout = root.findViewById(R.id.discoverList)
+    private val scroll: androidx.core.widget.NestedScrollView = root.findViewById(R.id.discoverScroll)
     private val db = Db.get(activity)
     private var following: Set<String> = emptySet()
     private val busy = HashSet<String>()
@@ -131,6 +132,9 @@ class DiscoverPage(private val activity: MainActivity, root: View) {
             }
             progress.visibility = View.GONE
             renderList()
+            // Bring the results (or the message) into view, below the search box
+            val target = if (status.visibility == View.VISIBLE) status else listTitle
+            scroll.post { scroll.smoothScrollTo(0, maxOf(0, target.top - activity.dp(12))) }
         }
     }
 
