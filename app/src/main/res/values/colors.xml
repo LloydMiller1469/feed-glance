@@ -4,6 +4,7 @@
     <color name="icon_bg">#FF0F4F4A</color>
     <color name="icon_circle">#FFBCECE7</color>
     <!-- Warm accent: pull quotes, the Save swipe, Saved -->
+    <color name="notification">#FF006A63</color>
     <color name="amber">#FFFFDF99</color>
     <color name="on_amber">#FF4A3200</color>
     <!-- Letter badges for feeds without their own picture: background / letter -->
@@ -14,4 +15,11 @@
     <color name="badge5">#FFFFDAD4</color><color name="badge5_on">#FF5C1A10</color>
     <color name="badge6">#FFCCE8E4</color><color name="badge6_on">#FF324B48</color>
     <color name="snackbar_action">#FF82D5CC</color>
+    <!-- Home screen widgets -->
+    <color name="widget_bg">#FFF4FBF9</color>
+    <color name="widget_row">#FFE3EDEB</color>
+    <color name="widget_accent">#FF006A63</color>
+    <color name="widget_on_accent">#FFFFFFFF</color>
+    <color name="widget_text">#FF171D1C</color>
+    <color name="widget_muted">#FF3F4947</color>
 </resources>

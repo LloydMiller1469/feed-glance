@@ -40,6 +40,12 @@ object FeedMenu {
                 sheet.dismiss(); changed(false)
             }
         }
+        ui.row(R.drawable.ic_bell, if (feed.alert) "Stop alerts" else "Alert me about new stories",
+            if (feed.alert) "New stories notify you straight away" else "Otherwise they wait for the digest", chevron = false) {
+            sheet.dismiss()
+            if (!feed.alert && !Notify.allowed(activity)) NotifySettingsActivity.open(activity)
+            else activity.lifecycleScope.launch { withContext(Dispatchers.IO) { db.setAlert(feed.id, !feed.alert) }; changed(false) }
+        }
         ui.row(R.drawable.ic_edit, "Rename", feed.title) {
             sheet.dismiss()
             ask(activity, "Rename feed", feed.title) { name ->

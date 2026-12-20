@@ -75,4 +75,17 @@
             android:layout_gravity="bottom|end"
             android:layout_margin="5dp" />
     </FrameLayout>
+    <ImageButton
+        android:id="@+id/storyPlay"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="12dp"
+        android:background="@drawable/circle"
+        android:backgroundTint="?attr/colorPrimaryContainer"
+        android:contentDescription="Play episode"
+        android:padding="13dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_play"
+        android:visibility="gone"
+        app:tint="?attr/colorOnPrimaryContainer" />
 </LinearLayout>

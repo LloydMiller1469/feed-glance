@@ -23,12 +23,22 @@ class ArticleActivity : AppCompatActivity(), ReaderPane.Host {
 
     lateinit var pane: ReaderPane
         private set
+    private lateinit var speaker: Speaker
+    private lateinit var episode: EpisodePlayer
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.reader_pane)
         pane = ReaderPane(this, findViewById(R.id.articleRoot), this)
         pane.ids = intent.getLongArrayExtra("ids") ?: LongArray(0)
+        speaker = Speaker(pane)
+        episode = EpisodePlayer(this, pane)
+        pane.onStoryShown = { s ->
+            speaker.storyChanged()
+            // Episodes get the podcast player instead of Listen
+            val isEpisode = episode.storyChanged(s)
+            pane.listen.visibility = if (isEpisode) View.GONE else View.VISIBLE
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (!pane.leaveFullscreen()) finish() }
         })
@@ -37,7 +47,13 @@ class ArticleActivity : AppCompatActivity(), ReaderPane.Host {
 
     override fun closeReader() = finish()
 
+    override fun onStop() {
+        super.onStop()
+        Widgets.update(this)
+    }
+
     override fun onDestroy() {
+        speaker.release()
         pane.destroy()
         super.onDestroy()
     }

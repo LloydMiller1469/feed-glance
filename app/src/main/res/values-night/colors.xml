@@ -11,4 +11,11 @@
     <color name="badge5">#FF73342A</color><color name="badge5_on">#FFFFDAD4</color>
     <color name="badge6">#FF324B48</color><color name="badge6_on">#FFCCE8E4</color>
     <color name="snackbar_action">#FF006A63</color>
+    <!-- Home screen widgets -->
+    <color name="widget_bg">#FF141C1B</color>
+    <color name="widget_row">#FF1F2928</color>
+    <color name="widget_accent">#FF80D5CB</color>
+    <color name="widget_on_accent">#FF003733</color>
+    <color name="widget_text">#FFDEE4E2</color>
+    <color name="widget_muted">#FFBEC9C6</color>
 </resources>

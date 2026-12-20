@@ -167,10 +167,16 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
         "$feedQuery WHERE (f.icon_url IS NULL OR f.icon_url = '') AND f.icon_checked < ?",
         arrayOf((System.currentTimeMillis() - 30 * DAY).toString())).use { c -> buildList { while (c.moveToNext()) add(c.toFeed()) } }
 
-    fun deleteFeed(id: Long) {
+    /** Unfollows a feed. With sync on, the service is told too ([queue]). */
+    fun deleteFeed(id: Long, queue: Boolean = true) {
         val db = writableDatabase
         db.beginTransaction()
         try {
+            if (queue) db.rawQuery("SELECT remote_id FROM feeds WHERE id = ? AND remote_id IS NOT NULL", arrayOf(id.toString())).use { c ->
+                if (c.moveToFirst()) db.insert("pending", null, ContentValues().apply {
+                    put("remote_id", c.getString(0)); put("action", "unsubscribe"); put("at", System.currentTimeMillis())
+                })
+            }
             db.delete("stories", "feed_id = ?", arrayOf(id.toString()))
             db.delete("feeds", "id = ?", arrayOf(id.toString()))
             db.setTransactionSuccessful()
@@ -191,6 +197,13 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
         db.beginTransaction()
         try {
             for (s in stories) {
+                // A story you already had from the feed itself, now arriving from the sync service: just link the two
+                if (s.remoteId != null && s.url != null) {
+                    val linked = db.compileStatement("UPDATE stories SET remote_id = ? WHERE feed_id = ? AND url = ? AND remote_id IS NULL").use { st ->
+                        st.bindString(1, s.remoteId); st.bindLong(2, feedId); st.bindString(3, s.url); st.executeUpdateDelete()
+                    }
+                    if (linked > 0) continue
+                }
                 val published = if (s.published > 0) minOf(s.published, now) else now
                 val oldOnArrival = firstFetch && published < now - 7 * DAY
                 val read = s.read ?: oldOnArrival

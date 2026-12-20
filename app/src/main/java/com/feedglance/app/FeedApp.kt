@@ -17,6 +17,9 @@ class FeedApp : Application(), ImageLoaderFactory {
         DynamicColors.applyToActivitiesIfAvailable(this,
             DynamicColorsOptions.Builder().setPrecondition { _, _ -> Prefs(this).wallpaperColours }.build())
         Refresher.schedule(this)
+        Notify.channels(this)
+        Notify.scheduleDigest(this)
+        Offline.schedule(this)
     }
 
     /** Pictures in lists and the viewer: kept in memory and in a 150 MB cache for reading offline. */

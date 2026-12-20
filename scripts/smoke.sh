@@ -137,7 +137,7 @@ if [ -n "$XY" ]; then
   crashed "swipe left" && FAIL=1
   shot SwipedSave
 fi
-down
+down; up
 tapText "Mark all read" && sleep 1 && { crashed "mark all read" && FAIL=1; shot MarkedAllRead; }
 tapText "Undo" && sleep 2 && { crashed "undo" && FAIL=1; shot Undone; }
 
@@ -198,6 +198,65 @@ if [ -n "$XY" ]; then
   shot FavouriteMenu
   adb shell input keyevent KEYCODE_BACK; sleep 1
 fi
+
+# 6c. Notifications, widgets, offline reading and Listen
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+start --es open notifications
+sleep 2
+crashed "notification settings" && FAIL=1
+tapText "Daily digest" && sleep 2
+shot NotifySettings
+up; shot NotifySettings2
+start --es open digest
+sleep 3
+adb shell cmd statusbar expand-notifications; sleep 3
+crashed "digest" && FAIL=1
+shot Notifications
+adb shell cmd statusbar collapse; sleep 1
+start --es open widgets
+sleep 4
+crashed "widgets" && FAIL=1
+shot Widgets
+start --es open offline
+sleep 2
+crashed "offline page" && FAIL=1
+shot Offline
+start
+if tapText "Small websites are having a moment again"; then
+  sleep 4
+  if tapText "Listen"; then
+    sleep 6
+    crashed "listen" && FAIL=1
+    shot Listen
+  fi
+fi
+
+# 6d. Podcasts: the episode list, playing, the mini player, the reader's player and the media notification
+start --es open feeds
+if tapText "The Small Web Show"; then
+  sleep 3
+  crashed "podcast" && FAIL=1
+  shot Podcast
+  if tapText "Play #42 Why personal websites are back"; then
+    sleep 5
+    crashed "playing" && FAIL=1
+    shot PodcastPlaying
+    tapText "#42 Why personal websites are back" && sleep 4 && { crashed "episode reader" && FAIL=1; shot EpisodeReader; }
+    adb shell cmd statusbar expand-notifications; sleep 3
+    shot MediaNotification
+    adb shell cmd statusbar collapse; sleep 1
+    tapText "Pause"; sleep 1
+  fi
+fi
+
+# 6e. A tablet-sized screen: list and story side by side
+adb shell wm size 2560x1600; adb shell wm density 320; sleep 3
+start
+crashed "tablet" && FAIL=1
+shot Tablet
+tapText "Small websites are having a moment again" && sleep 4 && { crashed "tablet reader" && FAIL=1; shot TabletReading; }
+tapText "Next" && sleep 3 && shot TabletNext
+adb shell wm size reset; adb shell wm density reset; sleep 3
 
 # 7. Dark mode
 adb shell cmd uimode night yes; sleep 2

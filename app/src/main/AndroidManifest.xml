@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:name=".FeedApp"
@@ -52,5 +55,52 @@
             android:name=".MuteActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".NotifySettingsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".SyncActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".OfflineActivity"
+            android:exported="false" />
+        <activity
+            android:name=".WidgetPreviewActivity"
+            android:exported="false" />
+
+        <service
+            android:name=".PlayerService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".NotifyActions"
+            android:exported="false" />
+        <receiver
+            android:name=".HeadlinesWidget"
+            android:exported="true"
+            android:label="Today's headlines">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_headlines" />
+        </receiver>
+        <receiver
+            android:name=".TopStoryWidget"
+            android:exported="true"
+            android:label="Top story">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_top" />
+        </receiver>
     </application>
 </manifest>

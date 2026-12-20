@@ -93,8 +93,49 @@ class StoryList(
     private var loadedWith = ""
     private fun listSettings() = listOf(prefs.listStyle, prefs.favouritesFirst, prefs.muteWords, prefs.muteDim, prefs.muteWholeWords).toString()
 
+    private val basePadding = list.paddingBottom
+    private var playerShown = false
+
+    /** Makes room at the bottom of the list for the podcast mini player. */
+    fun playerShown(shown: Boolean, extra: Int = 0) {
+        if (shown == playerShown) return
+        playerShown = shown
+        list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, basePadding + if (shown) activity.dp(76) + extra else 0)
+    }
+
+    /** The story open beside the list (wide screens), shown highlighted. */
+    private var selectedId: Long? = null
+
+    fun select(id: Long?) {
+        if (id == selectedId) return
+        val old = selectedId
+        selectedId = id
+        for (sid in listOfNotNull(old, id)) stories.firstOrNull { it.id == sid }?.let { s ->
+            val pos = positionOf(s); if (pos >= 0) adapter.notifyItemChanged(pos)
+        }
+    }
+
+    /** True when every story in this feed is an episode. */
+    private fun isPodcast() = mode == Mode.FEED && stories.isNotEmpty() && stories.all { it.audioUrl != null }
+
     init {
         list.layoutManager = LinearLayoutManager(activity)
+        activity.lifecycleScope.launch {
+            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Keep "18 min left" and the play buttons current
+                var playingId: Long? = null
+                Podcasts.now.collect { n ->
+                    val id = n?.story?.id
+                    if (id != playingId) {
+                        listOfNotNull(playingId, id).forEach { sid -> stories.firstOrNull { it.id == sid }?.let { s ->
+                            if (n != null && s.id == n.story.id) s.audioPosition = n.position
+                            val pos = positionOf(s); if (pos >= 0) adapter.notifyItemChanged(pos)
+                        } }
+                        playingId = id
+                    }
+                }
+            }
+        }
         list.adapter = adapter
         list.itemAnimator?.changeDuration = 120
         list.addItemDecoration(Dividers(activity))
@@ -347,6 +388,7 @@ class StoryList(
             val f = feed
             when {
                 f == null -> ""
+                isPodcast() -> "Podcast · " + (if (f.unread == 0) "all played" else "${f.unread} new")
                 f.lastError != null -> "${f.unread} unread · ${f.lastError}"
                 f.lastFetch > 0 -> "${f.unread} unread · updated ${agoPhrase(f.lastFetch).lowercase()}"
                 else -> "${f.unread} unread"
@@ -441,7 +483,7 @@ class StoryList(
         }
         if (mode != Mode.SAVED && chips.childCount == 0) {
             chips.visibility = View.VISIBLE
-            for ((label, f) in listOf("Unread" to Filter.UNREAD, "All" to Filter.ALL)) {
+            for ((label, f) in listOf((if (isPodcast()) "Unplayed" else "Unread") to Filter.UNREAD, "All" to Filter.ALL)) {
                 val chip = Chip(v.context).apply {
                     text = label
                     isCheckable = true
@@ -562,7 +604,23 @@ class StoryList(
             icon.visibility = if (mode == Mode.FEED && style == "cards") View.GONE else View.VISIBLE
             icon.set(s.feedTitle, s.feedIcon, dim = s.read && style == "compact")
         }
-        val source = if (mode == Mode.FEED) listOfNotNull(shortAge(s.published), s.author).joinToString(" · ") else "${s.feedTitle} · ${shortAge(s.published)}"
+        val episode = Podcasts.lengthLabel(s)
+        val source = if (mode == Mode.FEED) listOfNotNull(episode, shortAge(s.published), if (episode == null) s.author else null).joinToString(" · ")
+            else listOfNotNull(s.feedTitle, episode, shortAge(s.published)).joinToString(" · ")
+        v.findViewById<ImageButton>(R.id.storyPlay)?.let { play ->
+            play.visibility = if (s.audioUrl != null) View.VISIBLE else View.GONE
+            if (s.audioUrl != null) {
+                val now = Podcasts.now.value
+                val playing = now != null && now.story.id == s.id && now.playing
+                play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+                play.contentDescription = (if (playing) "Pause " else "Play ") + s.title
+                play.setOnClickListener {
+                    if (Podcasts.now.value?.story?.id == s.id) Podcasts.toggle() else Podcasts.play(activity, s)
+                    play.postDelayed({ val pos = positionOf(s); if (pos >= 0) adapter.notifyItemChanged(pos) }, 400)
+                }
+                Motion.press(play)
+            }
+        }
         v.findViewById<TextView>(R.id.storySource).text = if (dimmed) "$source · Muted" else source
         val title = v.findViewById<TextView>(R.id.storyTitle)
         title.text = s.title
@@ -571,7 +629,7 @@ class StoryList(
         val box = v.findViewById<View>(R.id.storyPictureBox)
         val pic = v.findViewById<ImageView>(R.id.storyPicture)
         if (box != null && pic != null) {
-            if (s.imageUrl != null && prefs.picturesAllowed()) {
+            if (s.imageUrl != null && prefs.picturesAllowed() && !(style == "cards" && s.audioUrl != null)) {
                 box.visibility = View.VISIBLE
                 pic.alpha = if (s.read) 0.75f else 1f
                 pic.load(s.imageUrl) { listener(onError = { _, _ -> box.visibility = View.GONE }) }
@@ -585,6 +643,7 @@ class StoryList(
             snip.text = text
         }
         v.alpha = if (dimmed) 0.45f else 1f
+        if (style != "magazine") v.setBackgroundColor(activity.attrColor(if (s.id == selectedId) "colorSecondaryContainer" else "colorSurface"))
         val target = v.findViewById<View>(R.id.magCard) ?: v
         target.contentDescription = (if (s.read) "" else "Unread. ") + (if (dimmed) "Muted. " else "") + "${s.title}. ${s.feedTitle}, ${shortAge(s.published)}"
         target.setOnClickListener { open(s, target) }

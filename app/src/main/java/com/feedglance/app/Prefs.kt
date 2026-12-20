@@ -93,6 +93,12 @@ class Prefs(context: Context) {
     var quietStart: Int get() = int("quietStart", 22 * 60); set(v) = setInt("quietStart", v)
     var quietEnd: Int get() = int("quietEnd", 7 * 60); set(v) = setInt("quietEnd", v)
 
+    var lastDigest: Long get() = p.getLong("lastDigest", 0); set(v) = p.edit().putLong("lastDigest", v).apply()
+    /** Alerts that arrived during quiet hours. */
+    var waitingAlerts: List<Long>
+        get() = str("waitingAlerts", "").split(',').mapNotNull { it.toLongOrNull() }
+        set(v) = setStr("waitingAlerts", v.distinct().takeLast(50).joinToString(","))
+
     /** Whether it's quiet hours right now. */
     fun isQuietNow(): Boolean {
         if (!quietOn) return false

@@ -39,10 +39,15 @@ object Refresher {
             try {
                 val db = Db.get(context)
                 val prefs = Prefs(context)
-                val feeds = db.feeds().filter { only == null || it.id == only }
                 val gate = Semaphore(4)
-                val newIds = coroutineScope {
-                    feeds.map { f -> async { gate.withPermit { refreshOne(db, f) } } }.awaitAll().flatten()
+                val newIds = if (Sync.enabled(context)) {
+                    // The sync service fetches the feeds; we bring in what it has
+                    Sync.run(context)
+                } else {
+                    val feeds = db.feeds().filter { only == null || it.id == only }
+                    coroutineScope {
+                        feeds.map { f -> async { gate.withPermit { refreshOne(db, f) } } }.awaitAll().flatten()
+                    }
                 }
                 db.autoMarkRead(prefs.markReadAfter)
                 db.prune(prefs.keepDays)
@@ -59,7 +64,9 @@ object Refresher {
     }
 
     /** What happens once new stories are in: alerts, widgets and downloads. */
-    private fun afterRefresh(context: Context, newIds: List<Long>) {
+    private suspend fun afterRefresh(context: Context, newIds: List<Long>) {
+        try { Notify.alertFor(context, newIds) } catch (e: Exception) {}
+        try { Widgets.updateNow(context) } catch (e: Exception) {}
     }
 
     private fun refreshOne(db: Db, f: Feed): List<Long> = try {

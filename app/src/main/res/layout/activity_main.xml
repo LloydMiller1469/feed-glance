@@ -26,6 +26,8 @@
         app:iconTint="?attr/colorOnPrimaryContainer"
         android:visibility="gone" />
 
+    <include layout="@layout/mini_player" />
+
     <!-- Floating tab bar: the open tab becomes a filled pill with its name -->
     <LinearLayout
         android:id="@+id/navBar"

@@ -85,11 +85,29 @@ object Demo {
         story(pixel, "crypto-art", "What happened to all that crypto art?", 60.0,
             "<p>Three years on, we asked artists who sold their work as tokens what they make now.</p>")
 
+        // A podcast, with one episode half listened to and one played
+        val show = feed("smallwebshow", "The Small Web Show", "")
+        fun episode(guid: String, title: String, hoursAgo: Double, minutes: Int, body: String) {
+            db.insertStories(show, listOf(ParsedStory(guid = guid, url = "https://$guid.example/episode", title = title, author = "Thandi Mokoena",
+                summary = null, content = body, imageUrl = null, videoUrl = null, published = now - (hoursAgo * H).toLong(),
+                audioUrl = "asset:///demo/episode.m4a", audioType = "audio/mp4", audioDuration = minutes * 60)), firstFetch = false)
+        }
+        episode("ep42", "#42 Why personal websites are back", 3.0, 48,
+            "<p>We talk to three people who rebuilt their homepages this year, and why a feed is the quietest way to keep up.</p>")
+        episode("ep41", "#41 Building a blog in an afternoon", 24.0 * 8, 36,
+            "<p>From an empty folder to a published site with a feed, in one sitting. Tools, templates and the bits we got stuck on.</p>")
+        episode("ep40", "#40 The quiet joy of RSS", 24.0 * 15, 52,
+            "<p>A love letter to the feed reader, with listeners' favourite feeds and the stories behind them.</p>")
+        db.stories(Filter.ALL, show).forEach { s ->
+            if (s.title.startsWith("#41")) { db.setAudioPosition(s.id, 18 * 60_000L + 4_000); db.setRead(listOf(s.id), false) }
+            if (s.title.startsWith("#40")) db.setRead(listOf(s.id), true)
+        }
+
         // Site icons for some feeds (the rest show their letter), and two favourites
         for ((id, slug) in listOf(openWeb to "openweb", sky to "skysignal", maker to "dailymaker", kitchen to "kitchen")) {
             db.setIcon(id, "${BASE}icon-$slug.png")
         }
-        db.setIcon(field, null); db.setIcon(pixel, null)
+        db.setIcon(field, null); db.setIcon(pixel, null); db.setIcon(show, null)
         db.setPinned(sky, true); db.setPinned(openWeb, true)
 
         // A read story and a saved one, as they'd be after a little use

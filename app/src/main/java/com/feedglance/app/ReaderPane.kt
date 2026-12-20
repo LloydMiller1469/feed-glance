@@ -350,9 +350,14 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         next.setTextColor(p.onAccent)
         next.iconTint = ColorStateList.valueOf(p.onAccent)
         if (!host.sideBySide) {
-            val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-            bars.isAppearanceLightStatusBars = !p.dark
-            bars.isAppearanceLightNavigationBars = !p.dark
+            val apply = {
+                val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                bars.isAppearanceLightStatusBars = !p.dark
+                bars.isAppearanceLightNavigationBars = !p.dark
+            }
+            apply()
+            // Again once the window is showing, or the theme's own setting can win
+            activity.window.decorView.post { apply() }
         }
         updateButtons()
     }
@@ -462,6 +467,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
             valueFrom = 80f; valueTo = 160f; stepSize = 10f
             value = prefs.textSize.toFloat().coerceIn(80f, 160f).let { (Math.round(it / 10f) * 10).toFloat() }
             setLabelFormatter { "${it.toInt()}%" }
+            isTickVisible = false
             contentDescription = "Text size"
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             addOnChangeListener { _, v, fromUser -> if (fromUser) { prefs.textSize = v.toInt(); web.settings.textZoom = v.toInt() } }

@@ -70,7 +70,8 @@ class SiteIconView @JvmOverloads constructor(context: Context, attrs: AttributeS
         shownUrl = url
         image.dispose()
         if (url == null) { image.visibility = View.GONE; letter.visibility = View.VISIBLE; return }
-        image.visibility = View.GONE
+        // Invisible rather than gone while it loads: the picture loader waits for the view to have a size
+        image.visibility = View.INVISIBLE
         image.setBackgroundColor(context.attrColor("colorSurfaceContainerLowest"))
         image.load(url) {
             crossfade(false)

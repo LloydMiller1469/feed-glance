@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen: Today's newest headlines -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+    <LinearLayout
+        android:id="@+id/wHeader"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:text="Today"
+            android:textColor="@color/widget_text"
+            android:textSize="20sp" />
+        <TextView
+            android:id="@+id/wCount"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_pill"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:textColor="@color/widget_on_accent"
+            android:textSize="13sp" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/wEmpty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="You're all caught up"
+        android:textColor="@color/widget_muted"
+        android:textSize="15sp"
+        android:visibility="gone" />
+    <LinearLayout android:id="@+id/wRow1" style="@style/WidgetRow">
+        <TextView android:id="@+id/wSource1" style="@style/WidgetSource" />
+        <TextView android:id="@+id/wTitle1" style="@style/WidgetTitle" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/wRow2" style="@style/WidgetRow">
+        <TextView android:id="@+id/wSource2" style="@style/WidgetSource" />
+        <TextView android:id="@+id/wTitle2" style="@style/WidgetTitle" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/wRow3" style="@style/WidgetRow">
+        <TextView android:id="@+id/wSource3" style="@style/WidgetSource" />
+        <TextView android:id="@+id/wTitle3" style="@style/WidgetTitle" />
+    </LinearLayout>
+</LinearLayout>

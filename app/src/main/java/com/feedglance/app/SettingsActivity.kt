@@ -113,6 +113,10 @@ class SettingsActivity : AppCompatActivity() {
         ui.switch("Start videos by themselves", "Muted, only on Wi‑Fi", prefs.videosAutoplay) { prefs.videosAutoplay = it }
         ui.switch("Fetch the full article", "For feeds that only send a summary", prefs.fullArticle) { prefs.fullArticle = it }
 
+        ui.section("Notifications and widgets")
+        ui.row(R.drawable.ic_bell, "Notifications", "A daily digest, and alerts for feeds you choose") { NotifySettingsActivity.open(this) }
+        ui.row(R.drawable.ic_widget, "Home screen widgets", "Today's headlines, or the top story with its picture") { addWidget() }
+
         ui.section("Updating")
         val hours = listOf(1, 3, 6, 0)
         ui.choice("Check for new stories", listOf("Hourly", "3 hours", "6 hours", "Manually"), hours.indexOf(prefs.refreshHours).coerceAtLeast(0)) {
@@ -122,7 +126,11 @@ class SettingsActivity : AppCompatActivity() {
         ui.choice("Keep stories for", listOf("1 week", "1 month", "3 months"), keep.indexOf(prefs.keepDays).let { if (it < 0) 1 else it }) { prefs.keepDays = keep[it] }
         ui.note("Saved stories are kept until you remove them. Stories and pictures you've opened stay readable offline.")
 
+        ui.row(R.drawable.ic_offline, "Offline reading", "Download stories ahead, on Wi‑Fi") { OfflineActivity.open(this) }
+
         ui.section("Your feeds")
+        ui.row(R.drawable.ic_sync, "Sync", Sync.account(this)?.let { a -> "With " + (Sync.services.firstOrNull { it.first == a.service }?.second ?: a.service) }
+            ?: "FreshRSS, Miniflux or Feedbin") { SyncActivity.open(this) }
         ui.row(R.drawable.ic_upload, "Import feeds", "From another reader (an OPML file)") { importer.launch(arrayOf("*/*")) }
         ui.row(R.drawable.ic_download, "Export feeds", "Save your list as an OPML file") { exporter.launch("Feed Glance feeds.opml") }
 
@@ -146,6 +154,22 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private var muteRow: TextView? = null
+
+    /** Asks the home screen to add a widget, where the launcher allows; otherwise explains how. */
+    private fun addWidget() {
+        val wm = android.appwidget.AppWidgetManager.getInstance(this)
+        val options = listOf("Today's headlines" to HeadlinesWidget::class.java, "Top story" to TopStoryWidget::class.java)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Add a widget")
+            .setItems(options.map { it.first }.toTypedArray()) { _, i ->
+                val ok = wm.isRequestPinAppWidgetSupported &&
+                    wm.requestPinAppWidget(android.content.ComponentName(this, options[i].second), null, null)
+                if (!ok) MaterialAlertDialogBuilder(this)
+                    .setMessage("Touch and hold an empty part of your home screen, choose Widgets, then find Feed Glance.")
+                    .setPositiveButton("OK", null).show()
+            }
+            .show()
+    }
 
     private fun muteSummary(): String = prefs.muteWords.let { w ->
         when (w.size) { 0 -> "Hide stories about things you'd rather not see"; 1 -> "Muting “${w[0]}”"; else -> "Muting ${w.size} words and phrases" }

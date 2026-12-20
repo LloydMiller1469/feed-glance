@@ -61,4 +61,6 @@ dependencies {
     implementation("io.coil-kt:coil:2.7.0")                                // pictures in lists and the viewer
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jsoup:jsoup:1.18.1")                               // finding feeds on web pages, cleaning articles
+    implementation("androidx.media3:media3-exoplayer:1.5.1")               // podcasts
+    implementation("androidx.media3:media3-session:1.5.1")                 // podcast controls in notifications
 }
