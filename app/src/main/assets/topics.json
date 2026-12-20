@@ -1,0 +1,53 @@
+{
+  "topics": [
+    {"name": "Tech", "feeds": [
+      {"title": "The Verge", "url": "https://www.theverge.com/rss/index.xml", "site": "https://www.theverge.com", "about": "Technology, science and culture"},
+      {"title": "Ars Technica", "url": "https://feeds.arstechnica.com/arstechnica/index", "site": "https://arstechnica.com", "about": "In-depth tech news and reviews"},
+      {"title": "Hacker News", "url": "https://hnrss.org/frontpage", "site": "https://news.ycombinator.com", "about": "The front page, as it changes"},
+      {"title": "9to5Google", "url": "https://9to5google.com/feed/", "site": "https://9to5google.com", "about": "Android, Pixel and Google news"},
+      {"title": "Android Police", "url": "https://www.androidpolice.com/feed/", "site": "https://www.androidpolice.com", "about": "Android apps, phones and how-tos"},
+      {"title": "MyBroadband", "url": "https://mybroadband.co.za/news/feed", "site": "https://mybroadband.co.za", "about": "South African tech and telecoms"},
+      {"title": "TechCrunch", "url": "https://techcrunch.com/feed/", "site": "https://techcrunch.com", "about": "Startups and the tech industry"}
+    ]},
+    {"name": "Science", "feeds": [
+      {"title": "Quanta Magazine", "url": "https://www.quantamagazine.org/feed/", "site": "https://www.quantamagazine.org", "about": "Maths, physics, biology and computer science"},
+      {"title": "ScienceDaily", "url": "https://www.sciencedaily.com/rss/all.xml", "site": "https://www.sciencedaily.com", "about": "The latest research news"},
+      {"title": "New Scientist", "url": "https://www.newscientist.com/feed/home/", "site": "https://www.newscientist.com", "about": "Science and technology news"},
+      {"title": "Nature", "url": "https://www.nature.com/nature.rss", "site": "https://www.nature.com", "about": "Research and news from the journal"},
+      {"title": "NASA", "url": "https://www.nasa.gov/feed/", "site": "https://www.nasa.gov", "about": "Missions, discoveries and pictures"}
+    ]},
+    {"name": "Design", "feeds": [
+      {"title": "Smashing Magazine", "url": "https://www.smashingmagazine.com/feed/", "site": "https://www.smashingmagazine.com", "about": "Web design and development"},
+      {"title": "A List Apart", "url": "https://alistapart.com/main/feed/", "site": "https://alistapart.com", "about": "Design, development and meaning of web content"},
+      {"title": "Codrops", "url": "https://tympanus.net/codrops/feed/", "site": "https://tympanus.net/codrops", "about": "Creative web experiments and tutorials"},
+      {"title": "Dezeen", "url": "https://www.dezeen.com/feed/", "site": "https://www.dezeen.com", "about": "Architecture, interiors and design"},
+      {"title": "CSS-Tricks", "url": "https://css-tricks.com/feed/", "site": "https://css-tricks.com", "about": "Front-end tips and techniques"},
+      {"title": "Colossal", "url": "https://www.thisiscolossal.com/feed/", "site": "https://www.thisiscolossal.com", "about": "Art, craft and visual culture"}
+    ]},
+    {"name": "Food", "feeds": [
+      {"title": "Smitten Kitchen", "url": "https://smittenkitchen.com/feed/", "site": "https://smittenkitchen.com", "about": "Home cooking from a tiny kitchen"},
+      {"title": "Budget Bytes", "url": "https://www.budgetbytes.com/feed/", "site": "https://www.budgetbytes.com", "about": "Good food on a small budget"},
+      {"title": "101 Cookbooks", "url": "https://www.101cookbooks.com/feed", "site": "https://www.101cookbooks.com", "about": "Vegetarian recipes, mostly"},
+      {"title": "Love and Lemons", "url": "https://www.loveandlemons.com/feed/", "site": "https://www.loveandlemons.com", "about": "Fresh, seasonal recipes"}
+    ]},
+    {"name": "Sport", "feeds": [
+      {"title": "BBC Sport", "url": "https://feeds.bbci.co.uk/sport/rss.xml", "site": "https://www.bbc.co.uk/sport", "about": "Top sport stories"},
+      {"title": "BBC Football", "url": "https://feeds.bbci.co.uk/sport/football/rss.xml", "site": "https://www.bbc.co.uk/sport/football", "about": "Football news and results"},
+      {"title": "Guardian Sport", "url": "https://www.theguardian.com/uk/sport/rss", "site": "https://www.theguardian.com/sport", "about": "Sport news and comment"},
+      {"title": "ESPN", "url": "https://www.espn.com/espn/rss/news", "site": "https://www.espn.com", "about": "Top headlines across sports"}
+    ]},
+    {"name": "World news", "feeds": [
+      {"title": "BBC News World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "site": "https://www.bbc.co.uk/news/world", "about": "International news"},
+      {"title": "The Guardian World", "url": "https://www.theguardian.com/world/rss", "site": "https://www.theguardian.com/world", "about": "World news and analysis"},
+      {"title": "Al Jazeera", "url": "https://www.aljazeera.com/xml/rss/all.xml", "site": "https://www.aljazeera.com", "about": "News from around the world"},
+      {"title": "NPR News", "url": "https://feeds.npr.org/1001/rss.xml", "site": "https://www.npr.org", "about": "Top stories from NPR"}
+    ]},
+    {"name": "South Africa", "feeds": [
+      {"title": "News24", "url": "https://feeds.news24.com/articles/news24/TopStories/rss", "site": "https://www.news24.com", "about": "Top stories"},
+      {"title": "Daily Maverick", "url": "https://www.dailymaverick.co.za/dmrss/", "site": "https://www.dailymaverick.co.za", "about": "News, analysis and opinion"},
+      {"title": "Mail & Guardian", "url": "https://mg.co.za/feed/", "site": "https://mg.co.za", "about": "Independent news and investigations"},
+      {"title": "BusinessTech", "url": "https://businesstech.co.za/news/feed/", "site": "https://businesstech.co.za", "about": "Business, money and tech in South Africa"},
+      {"title": "GroundUp", "url": "https://groundup.org.za/sitenews/rss/", "site": "https://groundup.org.za", "about": "Community news in the public interest"}
+    ]}
+  ]
+}

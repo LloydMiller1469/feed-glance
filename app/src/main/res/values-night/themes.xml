@@ -1,0 +1,43 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.FeedGlance" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#FF82D5CC</item>
+        <item name="colorOnPrimary">#FF003733</item>
+        <item name="colorPrimaryContainer">#FF00504A</item>
+        <item name="colorOnPrimaryContainer">#FF9EF2E8</item>
+        <item name="colorPrimaryInverse">#FF006A63</item>
+        <item name="colorSecondary">#FFB1CCC8</item>
+        <item name="colorOnSecondary">#FF1C3532</item>
+        <item name="colorSecondaryContainer">#FF324B48</item>
+        <item name="colorOnSecondaryContainer">#FFCCE8E4</item>
+        <item name="colorTertiary">#FFADCAE5</item>
+        <item name="colorOnTertiary">#FF153349</item>
+        <item name="colorTertiaryContainer">#FF2D4960</item>
+        <item name="colorOnTertiaryContainer">#FFCCE5FF</item>
+        <item name="colorError">#FFFFB4AB</item>
+        <item name="android:colorBackground">#FF0E1514</item>
+        <item name="colorSurface">#FF0E1514</item>
+        <item name="colorOnSurface">#FFDDE4E2</item>
+        <item name="colorOnSurfaceVariant">#FFBEC9C6</item>
+        <item name="colorOutline">#FF889391</item>
+        <item name="colorOutlineVariant">#FF3F4947</item>
+        <item name="colorSurfaceContainerLowest">#FF090F0F</item>
+        <item name="colorSurfaceContainerLow">#FF161D1C</item>
+        <item name="colorSurfaceContainer">#FF1A2120</item>
+        <item name="colorSurfaceContainerHigh">#FF252B2A</item>
+        <item name="colorSurfaceContainerHighest">#FF303635</item>
+        <item name="colorSurfaceInverse">#FFDDE4E2</item>
+        <item name="colorOnSurfaceInverse">#FF2B3231</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.FeedGlance.Sheet</item>
+    </style>
+    <style name="Theme.FeedGlance.Viewer" parent="Theme.FeedGlance">
+        <item name="android:colorBackground">#FF0C1211</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+    </style>
+</resources>

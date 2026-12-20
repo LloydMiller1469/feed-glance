@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer: back up and transfer your settings and your list of feeds -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="feedglance.xml" />
+        <include domain="database" path="feedglance.db" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="feedglance.xml" />
+        <include domain="database" path="feedglance.db" />
+    </device-transfer>
+</data-extraction-rules>

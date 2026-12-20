@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_bg">#FF0F4F4A</color>
+    <color name="icon_circle">#FFBCECE7</color>
+    <color name="amber">#FF5C4300</color>
+    <color name="on_amber">#FFFFDF99</color>
+    <color name="badge1">#FF00504A</color><color name="badge1_on">#FF9EF2E8</color>
+    <color name="badge2">#FF5C4300</color><color name="badge2_on">#FFFFDF99</color>
+    <color name="badge3">#FF2D4960</color><color name="badge3_on">#FFCCE5FF</color>
+    <color name="badge4">#FF4A3F70</color><color name="badge4_on">#FFE8DDFF</color>
+    <color name="badge5">#FF73342A</color><color name="badge5_on">#FFFFDAD4</color>
+    <color name="badge6">#FF324B48</color><color name="badge6_on">#FFCCE8E4</color>
+    <color name="snackbar_action">#FF006A63</color>
+</resources>

@@ -1,0 +1,98 @@
+package com.feedglance.app
+
+import android.content.Context
+import android.webkit.WebResourceResponse
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+
+/**
+ * Sample feeds and stories for the emulator test, so it can check every screen without the network.
+ * Their pictures come from the app's own files, at addresses under https://feedglance.app/demo/.
+ */
+object Demo {
+    private const val BASE = "https://feedglance.app/demo/"
+    private const val H = 3_600_000L
+
+    fun isDemo(url: String) = url.startsWith(BASE)
+
+    /** The picture or file behind a demo address, from the app's assets. */
+    fun asset(context: Context, url: String): ByteArray? = try {
+        context.assets.open("demo/" + url.removePrefix(BASE).substringBefore('?')).use { it.readBytes() }
+    } catch (e: Exception) { null }
+
+    /** For the reader's web page. */
+    fun webResponse(context: Context, url: String): WebResourceResponse? =
+        asset(context, url)?.let { WebResourceResponse("image/jpeg", null, it.inputStream()) }
+
+    /** For pictures in lists and the viewer. */
+    fun interceptor(context: Context) = Interceptor { chain ->
+        val req = chain.request()
+        val url = req.url.toString()
+        val bytes = if (isDemo(url)) asset(context, url) else null
+        if (bytes == null) chain.proceed(req)
+        else Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+            .body(bytes.toResponseBody("image/jpeg".toMediaType())).build()
+    }
+
+    fun seed(context: Context) {
+        val db = Db.get(context)
+        db.clearAll()
+        val now = System.currentTimeMillis()
+        fun feed(slug: String, title: String, folder: String): Long {
+            val id = db.addFeed("${BASE}$slug.xml", title, "https://$slug.example", folder)
+            db.recordFetch(id, null, null, null)
+            return id
+        }
+        val openWeb = feed("openweb", "Open Web Weekly", "Tech and making")
+        val maker = feed("dailymaker", "Daily Maker", "Tech and making")
+        val pixel = feed("pixelpaper", "Pixel and Paper", "Tech and making")
+        val field = feed("fieldnotes", "Field Notes", "Outdoors")
+        val sky = feed("skysignal", "Sky and Signal", "Outdoors")
+        val kitchen = feed("kitchen", "Kitchen Science", "Food")
+
+        fun story(feed: Long, guid: String, title: String, hoursAgo: Double, body: String, image: String? = null,
+                  video: String? = null, author: String? = null) {
+            db.insertStories(feed, listOf(ParsedStory(guid, "https://$guid.example/story", title, author, null, body,
+                image?.let { BASE + it }, video, now - (hoursAgo * H).toLong())), firstFetch = false)
+        }
+
+        story(openWeb, "small-websites", "Small websites are having a moment again", 2.0, SMALL_WEBSITES, "hero.jpg", author = "Thandi Mokoena")
+        story(field, "tomatoes", "A year of growing tomatoes on a balcony, in numbers and mistakes", 4.0,
+            "<p>Twelve plants, three varieties and one very determined pigeon. Here's what worked, and what I'd do differently.</p>", "tomato.jpg")
+        story(sky, "space-station", "How to spot the space station from your back garden this week", 5.0,
+            "<p>It crosses the evening sky several times this week. You don't need a telescope: just a clear view to the west.</p>",
+            "space.jpg", video = "https://www.youtube.com/watch?v=aqz-KE-bpKQ")
+        story(maker, "e-reader", "Building a tiny weather display out of an old e-reader", 7.0,
+            "<p>An e-reader's screen uses almost no power when it isn't changing, which makes it perfect for a display that updates every half hour.</p>")
+        story(kitchen, "dough", "Why resting dough actually matters", 9.0,
+            "<p>Give gluten time and it does the work for you. We tested rests from five minutes to a whole night.</p>")
+        story(pixel, "fonts", "Five free fonts that work well for long reading", 27.0,
+            "<p>Comfortable reading on a screen comes down to a few things: generous spacing, open letter shapes and a size that suits the device.</p>", author = "Ana Ruiz")
+        story(pixel, "colour", "Choosing colours that still work in dark mode", 50.0,
+            "<p>A colour that looks calm on white can glow on black. Here's how to pick pairs that hold up in both.</p>")
+
+        // A read story and a saved one, as they'd be after a little use
+        db.stories(Filter.ALL).forEach { s ->
+            if (s.title.startsWith("Why resting dough")) db.setRead(listOf(s.id), true)
+            if (s.title.startsWith("Choosing colours")) { db.setSaved(s.id, true); db.setRead(listOf(s.id), true) }
+        }
+    }
+
+    private val SMALL_WEBSITES = """
+<p>For years the advice was simple: post where the people are. Now a growing number of writers are doing the opposite, moving their work back to small sites they own and letting readers come to them.</p>
+<blockquote><p>A feed is the quietest way to say: tell me when you write something new.</p></blockquote>
+<p>What makes it work is an old, plain idea. Almost every blog still publishes a feed, and a reader app turns dozens of them into one calm list, with no algorithm deciding what you see.</p>
+<p>To see what that looks like, we visited three people who rebuilt their homepages this year.</p>
+<iframe src="https://www.youtube.com/embed/aqz-KE-bpKQ" width="560" height="315"></iframe>
+<p>None of them use anything fancy: a single page, a list of links, and a feed so friends can follow along.</p>
+<figure><img src="${BASE}links.jpg" alt="A link page with stacked buttons"><figcaption>A link page: everything in one place.</figcaption></figure>
+<figure><img src="${BASE}homepage.jpg" alt="A personal homepage"><figcaption>A homepage with a short introduction and recent posts.</figcaption></figure>
+<h2>Why now?</h2>
+<p>Partly it's tiredness with feeds that change their rules. Partly it's that making a small site has become easy again, with tools that turn a folder of notes into a website in minutes.</p>
+<p>And readers have noticed. Feed reader apps report more people subscribing to individual writers rather than big publications, and newsletters increasingly offer a feed as well as email.</p>
+<p>If you'd like to try it, start small: one page about you, and somewhere to post when you have something to say. The feed comes for free.</p>
+"""
+}

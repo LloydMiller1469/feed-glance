@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Opens the app on the emulator with sample stories, visits every screen, fails on any crash,
+# and prints screenshots as base64 so they can be read from the log.
+APK=app/build/outputs/apk/release/app-release.apk
+PKG=com.feedglance.app
+adb install -r "$APK"
+adb logcat -c
+FAIL=0
+
+crashed() {
+  if adb logcat -d | grep -q "FATAL EXCEPTION"; then
+    echo "::error::The app crashed ($1)"
+    adb logcat -d | grep -A 40 "FATAL EXCEPTION"
+    adb logcat -c
+    return 0
+  fi
+  return 1
+}
+
+shot() {
+  adb exec-out screencap -p > "shot_$1.png"
+  echo "SCREENSHOT_${1}_START"
+  base64 -w 20000 "shot_$1.png"
+  echo
+  echo "SCREENSHOT_${1}_END"
+}
+
+# The middle of the first view whose text or description matches (or id/...), or nothing
+find_xy() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1
+  python3 - "$1" <<'PY'
+import re, sys
+want = sys.argv[1]
+xml = open("ui.xml", encoding="utf-8").read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    n = m.group(0)
+    hit = f'text="{want}"' in n or f'content-desc="{want}"' in n or (want.startswith("id/") and f':{want}"' in n) \
+        or (want.startswith("~") and (want[1:] in n))
+    if hit:
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+        if b:
+            x1, y1, x2, y2 = map(int, b.groups())
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+PY
+}
+
+tapText() {
+  XY=$(find_xy "$1")
+  if [ -n "$XY" ]; then adb shell input tap $XY; return 0; fi
+  echo "(couldn't find \"$1\" on screen)"; return 1
+}
+
+read W H < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr 'x' ' ')
+X=$((W / 2)); Y1=$((H * 7 / 10)); Y2=$((H * 3 / 10))
+up() { adb shell input swipe $X $Y1 $X $Y2 400; sleep 1; }
+down() { adb shell input swipe $X $Y2 $X $Y1 400; sleep 1; }
+
+start() {
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.MainActivity --ez smokeTest true "$@"
+  sleep 5
+}
+
+# 1. Today
+start
+crashed "launch" && FAIL=1
+shot Today
+up; shot TodayLower; down
+
+# 2. The other tabs
+for TAB in Discover Feeds Saved; do
+  if tapText "$TAB"; then
+    sleep 3
+    crashed "$TAB tab" && FAIL=1
+    shot "$TAB"
+  else
+    echo "::error::Couldn't find the $TAB tab"; FAIL=1
+  fi
+done
+tapText "Discover"; sleep 2; up; shot DiscoverLower
+tapText "Today"; sleep 2
+
+# 3. Reading: the top story, scrolled, and the Aa panel
+if tapText "Small websites are having a moment again"; then
+  sleep 4
+  crashed "article" && FAIL=1
+  shot Article
+  up; up; shot ArticleVideo
+  up; up; shot ArticleLower
+  tapText "Text, pictures and video" && sleep 2 && { crashed "reading panel" && FAIL=1; shot ReadingPanel; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+  tapText "Next" && sleep 3 && { crashed "next story" && FAIL=1; shot ArticleNext; }
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+  shot TodayAfterReading
+else
+  echo "::error::Couldn't open the top story"; FAIL=1
+fi
+
+# 4. One feed, and its menu
+start --es open feeds
+tapText "Open Web Weekly" && sleep 3 && { crashed "feed" && FAIL=1; shot Feed; }
+tapText "More for this feed" && sleep 2 && { crashed "feed menu" && FAIL=1; shot FeedMenu; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# 5. Swiping stories, then Mark all read and its Undo
+start
+up
+XY=$(find_xy "~A year of growing tomatoes")
+if [ -n "$XY" ]; then
+  set -- $XY
+  adb shell input swipe $((W / 6)) $2 $((W * 5 / 6)) $2 300; sleep 2
+  crashed "swipe right" && FAIL=1
+  shot SwipedRead
+fi
+XY=$(find_xy "~Building a tiny weather display")
+if [ -n "$XY" ]; then
+  set -- $XY
+  adb shell input swipe $((W * 5 / 6)) $2 $((W / 6)) $2 300; sleep 1
+  crashed "swipe left" && FAIL=1
+  shot SwipedSave
+fi
+down
+tapText "Mark all read" && sleep 1 && { crashed "mark all read" && FAIL=1; shot MarkedAllRead; }
+tapText "Undo" && sleep 2 && { crashed "undo" && FAIL=1; shot Undone; }
+
+# 6. Settings
+start --es open settings
+sleep 2
+crashed "settings" && FAIL=1
+shot Settings
+up; shot Settings2
+up; shot Settings3
+up; shot Settings4
+
+# 7. Dark mode
+adb shell cmd uimode night yes; sleep 2
+start
+crashed "dark" && FAIL=1
+shot DarkToday
+tapText "Small websites are having a moment again" && sleep 4 && { shot DarkArticle; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+tapText "Feeds" && sleep 2 && shot DarkFeeds
+adb shell cmd uimode night no
+
+# 8. Large text
+adb shell settings put system font_scale 1.3; sleep 2
+start
+crashed "large text" && FAIL=1
+shot LargeToday
+adb shell settings put system font_scale 1.0
+
+# 9. The real thing (informational): find and follow a live feed over the network
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es open discover
+sleep 4
+if tapText "id/discoverInput"; then
+  adb shell input text "https://hnrss.org/frontpage"
+  adb shell input keyevent KEYCODE_ENTER
+  sleep 10
+  crashed "live search" && FAIL=1
+  shot LiveFound
+  tapText "Follow Hacker News: Front Page" || tapText "~Follow "
+  sleep 10
+  crashed "live follow" && FAIL=1
+  shot LiveFollowed
+  tapText "Today"; sleep 6
+  shot LiveToday
+fi
+
+exit $FAIL

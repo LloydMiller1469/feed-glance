@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: back up your settings and your list of feeds -->
+<full-backup-content>
+    <include domain="sharedpref" path="feedglance.xml" />
+    <include domain="database" path="feedglance.db" />
+</full-backup-content>

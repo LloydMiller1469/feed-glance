@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App icon -->
+    <color name="icon_bg">#FF0F4F4A</color>
+    <color name="icon_circle">#FFBCECE7</color>
+    <!-- Warm accent: pull quotes, the Save swipe, Saved -->
+    <color name="amber">#FFFFDF99</color>
+    <color name="on_amber">#FF4A3200</color>
+    <!-- Letter badges for feeds without their own picture: background / letter -->
+    <color name="badge1">#FFA0F2E7</color><color name="badge1_on">#FF00504A</color>
+    <color name="badge2">#FFFFDF99</color><color name="badge2_on">#FF4A3200</color>
+    <color name="badge3">#FFCCE5FF</color><color name="badge3_on">#FF0B3450</color>
+    <color name="badge4">#FFE8DDFF</color><color name="badge4_on">#FF3A2D63</color>
+    <color name="badge5">#FFFFDAD4</color><color name="badge5_on">#FF5C1A10</color>
+    <color name="badge6">#FFCCE8E4</color><color name="badge6_on">#FF324B48</color>
+    <color name="snackbar_action">#FF82D5CC</color>
+</resources>
