@@ -49,6 +49,64 @@ class Prefs(context: Context) {
     var refreshHours: Int get() = int("refreshHours", 3); set(v) = setInt("refreshHours", v)
     var keepDays: Int get() = int("keepDays", 30); set(v) = setInt("keepDays", v)
 
+    // List style and favourites
+    /** "cards", "compact" or "magazine". */
+    var listStyle: String get() = str("listStyle", "cards"); set(v) = setStr("listStyle", v)
+    var favouritesFirst: Boolean get() = bool("favouritesFirst", true); set(v) = setBool("favouritesFirst", v)
+
+    // Reader page
+    /** "app", "light", "paper" or "black". */
+    var readerTheme: String get() = str("readerTheme", "app"); set(v) = setStr("readerTheme", v)
+    /** "compact", "normal" or "airy". */
+    var lineSpacing: String get() = str("lineSpacing", "normal"); set(v) = setStr("lineSpacing", v)
+    /** "narrow", "normal" or "wide". */
+    var margins: String get() = str("margins", "normal"); set(v) = setStr("margins", v)
+    var speechRate: Float get() = p.getFloat("speechRate", 1f); set(v) = p.edit().putFloat("speechRate", v).apply()
+    var audioRate: Float get() = p.getFloat("audioRate", 1f); set(v) = p.edit().putFloat("audioRate", v).apply()
+
+    // Mute words
+    var muteWords: List<String>
+        get() = str("muteWords", "").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) = setStr("muteWords", v.joinToString("\n"))
+    var muteWholeWords: Boolean get() = bool("muteWholeWords", true); set(v) = setBool("muteWholeWords", v)
+    /** Show muted stories dimmed instead of hiding them. */
+    var muteDim: Boolean get() = bool("muteDim", false); set(v) = setBool("muteDim", v)
+
+    /** Checks text against the mute words; returns the first word it mentions, or null. Built once per list. */
+    fun muteMatcher(): (String) -> String? {
+        val words = muteWords
+        if (words.isEmpty()) return { null }
+        val whole = muteWholeWords
+        val patterns = words.map { w ->
+            w to if (whole) Regex("(?i)(?<![\\p{L}\\p{N}])" + Regex.escape(w) + "(?![\\p{L}\\p{N}])") else null
+        }
+        return { text -> patterns.firstOrNull { (w, re) -> re?.containsMatchIn(text) ?: text.contains(w, ignoreCase = true) }?.first }
+    }
+
+    // Notifications
+    var digestOn: Boolean get() = bool("digestOn", false); set(v) = setBool("digestOn", v)
+    /** Minutes after midnight. */
+    var digestTime: Int get() = int("digestTime", 7 * 60); set(v) = setInt("digestTime", v)
+    /** Monday first: "1111100" = weekdays. */
+    var digestDays: String get() = str("digestDays", "1111111"); set(v) = setStr("digestDays", v)
+    var quietOn: Boolean get() = bool("quietOn", true); set(v) = setBool("quietOn", v)
+    var quietStart: Int get() = int("quietStart", 22 * 60); set(v) = setInt("quietStart", v)
+    var quietEnd: Int get() = int("quietEnd", 7 * 60); set(v) = setInt("quietEnd", v)
+
+    /** Whether it's quiet hours right now. */
+    fun isQuietNow(): Boolean {
+        if (!quietOn) return false
+        val c = java.util.Calendar.getInstance()
+        val now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)
+        return if (quietStart <= quietEnd) now in quietStart until quietEnd else now >= quietStart || now < quietEnd
+    }
+
+    // Offline reading
+    var downloadAhead: Boolean get() = bool("downloadAhead", false); set(v) = setBool("downloadAhead", v)
+    var downloadPictures: Boolean get() = bool("downloadPictures", true); set(v) = setBool("downloadPictures", v)
+    var downloadDays: Int get() = int("downloadDays", 7); set(v) = setInt("downloadDays", v)
+    var lastDownload: Long get() = p.getLong("lastDownload", 0); set(v) = p.edit().putLong("lastDownload", v).apply()
+
     /** Whether pictures should load right now, given the setting and the connection. */
     fun picturesAllowed(): Boolean = when (loadPictures) {
         "never" -> false

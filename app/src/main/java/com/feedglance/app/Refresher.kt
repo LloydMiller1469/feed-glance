@@ -41,33 +41,42 @@ object Refresher {
                 val prefs = Prefs(context)
                 val feeds = db.feeds().filter { only == null || it.id == only }
                 val gate = Semaphore(4)
-                val added = coroutineScope {
-                    feeds.map { f -> async { gate.withPermit { refreshOne(db, f) } } }.awaitAll().sum()
+                val newIds = coroutineScope {
+                    feeds.map { f -> async { gate.withPermit { refreshOne(db, f) } } }.awaitAll().flatten()
                 }
                 db.autoMarkRead(prefs.markReadAfter)
                 db.prune(prefs.keepDays)
-                added
+                // Site icons for feeds that don't have one yet (a few at a time)
+                coroutineScope {
+                    db.feedsNeedingIcons().take(12).map { f -> async { gate.withPermit { db.setIcon(f.id, Icons.find(f)) } } }.awaitAll()
+                }
+                afterRefresh(context, newIds)
+                newIds.size
             } finally {
                 _running.value = false
             }
         }
     }
 
-    private fun refreshOne(db: Db, f: Feed): Int = try {
+    /** What happens once new stories are in: alerts, widgets and downloads. */
+    private fun afterRefresh(context: Context, newIds: List<Long>) {
+    }
+
+    private fun refreshOne(db: Db, f: Feed): List<Long> = try {
         val (etag, lastModified) = db.fetchInfo(f.id)
         val res = Net.get(f.url, etag, lastModified)
         if (res.notModified) {
             db.recordFetch(f.id, etag, lastModified, null)
-            0
+            emptyList()
         } else {
             val parsed = FeedParser.parse(res.body, res.url)
-            val n = db.insertStories(f.id, parsed.stories.take(200), firstFetch = f.lastFetch == 0L)
+            val ids = db.insertStories(f.id, parsed.stories.take(200), firstFetch = f.lastFetch == 0L)
             db.recordFetch(f.id, res.etag, res.lastModified, null, if (f.siteUrl == null) parsed.siteUrl else null)
-            n
+            ids
         }
     } catch (e: Exception) {
         db.recordFetch(f.id, null, null, Net.describe(e))
-        0
+        emptyList()
     }
 
     /** Sets up (or cancels) the background check, every [Prefs.refreshHours] hours. */

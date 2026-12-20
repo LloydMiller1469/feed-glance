@@ -74,6 +74,24 @@ object Demo {
         story(pixel, "colour", "Choosing colours that still work in dark mode", 50.0,
             "<p>A colour that looks calm on white can glow on black. Here's how to pick pairs that hold up in both.</p>")
 
+        story(maker, "soil-sensor", "A soil sensor for the balcony garden", 26.0,
+            "<p>It tells me when the tomatoes need water, before they start to droop. Here's the parts list and the code.</p>")
+        story(sky, "geminids", "The Geminids peak this weekend: where to look", 30.0,
+            "<p>The best meteor shower of the year peaks on Saturday night. Find somewhere dark and look east after ten.</p>")
+        story(openWeb, "link-pages", "Five link pages we loved this month", 33.0,
+            "<p>From a potter in Durban to a cycling club in Leeds: small sites with a lot of personality.</p>")
+        story(field, "compost", "Composting in a flat, without the smell", 52.0,
+            "<p>A bokashi bin under the sink turned out to be the answer. Two months in, the herbs have never been happier.</p>")
+        story(pixel, "crypto-art", "What happened to all that crypto art?", 60.0,
+            "<p>Three years on, we asked artists who sold their work as tokens what they make now.</p>")
+
+        // Site icons for some feeds (the rest show their letter), and two favourites
+        for ((id, slug) in listOf(openWeb to "openweb", sky to "skysignal", maker to "dailymaker", kitchen to "kitchen")) {
+            db.setIcon(id, "${BASE}icon-$slug.png")
+        }
+        db.setIcon(field, null); db.setIcon(pixel, null)
+        db.setPinned(sky, true); db.setPinned(openWeb, true)
+
         // A read story and a saved one, as they'd be after a little use
         db.stories(Filter.ALL).forEach { s ->
             if (s.title.startsWith("Why resting dough")) db.setRead(listOf(s.id), true)

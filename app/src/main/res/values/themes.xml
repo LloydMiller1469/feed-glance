@@ -46,7 +46,10 @@
     <!-- Pictures full screen: always dark -->
     <style name="Theme.FeedGlance.Viewer" parent="Theme.FeedGlance">
         <item name="android:colorBackground">#FF0C1211</item>
-        <item name="android:windowBackground">@android:color/black</item>
+        <!-- See-through, so the article stays behind while a picture zooms in and out of it -->
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
     </style>

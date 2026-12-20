@@ -67,10 +67,18 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        val styles = listOf("cards", "compact", "magazine")
+        ui.choice("Story list", listOf("Cards", "Compact", "Magazine"), styles.indexOf(prefs.listStyle).coerceAtLeast(0)) { prefs.listStyle = styles[it] }
+        ui.switch("Favourites first", "Stories from your favourite feeds lead Today", prefs.favouritesFirst) { prefs.favouritesFirst = it }
+
         ui.section("Reading")
-        val sizes = listOf(90, 100, 115, 130)
-        ui.choice("Text size", listOf("Small", "Default", "Large", "Larger"), sizes.indexOf(prefs.textSize).let { if (it < 0) 1 else it }) { prefs.textSize = sizes[it] }
+        val pages = listOf("app", "light", "paper", "black")
+        ui.choice("Page colour", listOf("App", "Light", "Paper", "Black"), pages.indexOf(prefs.readerTheme).coerceAtLeast(0)) { prefs.readerTheme = pages[it] }
         ui.choice("Font", listOf("Serif", "Sans serif"), if (prefs.serif) 0 else 1) { prefs.serif = it == 0 }
+        ui.note("Text size, spacing and margins are in the Aa panel while you read.")
+        var muteSub: TextView? = null
+        muteSub = ui.row(R.drawable.ic_mute, "Mute words", muteSummary()) { MuteActivity.open(this) }
+        muteRow = muteSub
 
         ui.section("Marking as read")
         ui.switch("When I open a story", "Mark it as read", prefs.readOnOpen) { prefs.readOnOpen = it }
@@ -135,6 +143,17 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
         ui.row(R.drawable.ic_globe, "Project page", "How it works, and what's new") { openLink(this, UpdateCheck.PAGE) }
+    }
+
+    private var muteRow: TextView? = null
+
+    private fun muteSummary(): String = prefs.muteWords.let { w ->
+        when (w.size) { 0 -> "Hide stories about things you'd rather not see"; 1 -> "Muting “${w[0]}”"; else -> "Muting ${w.size} words and phrases" }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        muteRow?.text = muteSummary()
     }
 
     private fun pick(title: String, options: List<String>, selected: Int, done: (Int) -> Unit) {

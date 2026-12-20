@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Everything Feed Glance keeps: the feeds you follow and their stories. Stays on the phone. */
-class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feedglance.db", null, 1) {
+class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feedglance.db", null, 2) {
 
     companion object {
         @Volatile private var instance: Db? = null
@@ -56,21 +56,43 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
             UNIQUE(feed_id, guid))""")
         db.execSQL("CREATE INDEX stories_published ON stories(published)")
         db.execSQL("CREATE INDEX stories_feed_read ON stories(feed_id, read)")
+        onUpgrade(db, 1, 2)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
-
-    // ---- Feeds ----
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            // Site icons, favourites, alerts, podcasts and sync
+            db.execSQL("ALTER TABLE feeds ADD COLUMN icon_url TEXT")
+            db.execSQL("ALTER TABLE feeds ADD COLUMN icon_checked INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE feeds ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE feeds ADD COLUMN alert INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE feeds ADD COLUMN remote_id TEXT")
+            db.execSQL("ALTER TABLE stories ADD COLUMN audio_url TEXT")
+            db.execSQL("ALTER TABLE stories ADD COLUMN audio_type TEXT")
+            db.execSQL("ALTER TABLE stories ADD COLUMN audio_duration INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE stories ADD COLUMN audio_position INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE stories ADD COLUMN remote_id TEXT")
+            db.execSQL("CREATE INDEX stories_remote ON stories(remote_id)")
+            db.execSQL("""CREATE TABLE pending (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                remote_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                at INTEGER NOT NULL)""")
+        }
+    }
 
     private fun Cursor.str(name: String): String? = getColumnIndex(name).let { if (it < 0 || isNull(it)) null else getString(it) }
     private fun Cursor.long(name: String): Long = getColumnIndex(name).let { if (it < 0 || isNull(it)) 0L else getLong(it) }
     private fun Cursor.int(name: String): Int = getColumnIndex(name).let { if (it < 0 || isNull(it)) 0 else getInt(it) }
 
+    // ---------------- Feeds ----------------
+
     private fun Cursor.toFeed() = Feed(
         id = long("id"), url = str("url") ?: "", title = str("title") ?: "", siteUrl = str("site_url"),
         folder = str("folder") ?: UNFILED, addedAt = long("added_at"), lastFetch = long("last_fetch"),
         lastError = str("last_error"), markReadAfter = int("mark_read_after"),
-        unread = int("unread"), newest = long("newest"))
+        unread = int("unread"), newest = long("newest"), iconUrl = str("icon_url")?.ifBlank { null },
+        pinned = int("pinned") == 1, alert = int("alert") == 1, remoteId = str("remote_id"))
 
     private val feedQuery = """SELECT f.*,
         (SELECT COUNT(*) FROM stories s WHERE s.feed_id = f.id AND s.read = 0 AND s.hidden = 0) AS unread,
@@ -81,11 +103,19 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
         buildList { while (c.moveToNext()) add(c.toFeed()) }
     }
 
+    fun pinnedFeeds(): List<Feed> = readableDatabase.rawQuery("$feedQuery WHERE f.pinned = 1 ORDER BY f.title COLLATE NOCASE", null).use { c ->
+        buildList { while (c.moveToNext()) add(c.toFeed()) }
+    }
+
     fun feed(id: Long): Feed? = readableDatabase.rawQuery("$feedQuery WHERE f.id = ?", arrayOf(id.toString())).use { c ->
         if (c.moveToFirst()) c.toFeed() else null
     }
 
     fun feedIdByUrl(url: String): Long? = readableDatabase.rawQuery("SELECT id FROM feeds WHERE url = ?", arrayOf(url)).use { c ->
+        if (c.moveToFirst()) c.getLong(0) else null
+    }
+
+    fun feedIdByRemote(remoteId: String): Long? = readableDatabase.rawQuery("SELECT id FROM feeds WHERE remote_id = ?", arrayOf(remoteId)).use { c ->
         if (c.moveToFirst()) c.getLong(0) else null
     }
 
@@ -98,11 +128,11 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
     }
 
     /** Adds a feed, or returns the one you already follow at that address. */
-    fun addFeed(url: String, title: String, siteUrl: String?, folder: String = UNFILED): Long {
-        feedIdByUrl(url)?.let { return it }
+    fun addFeed(url: String, title: String, siteUrl: String?, folder: String = UNFILED, remoteId: String? = null): Long {
+        feedIdByUrl(url)?.let { id -> if (remoteId != null) setFeedRemote(id, remoteId); return id }
         val v = ContentValues().apply {
             put("url", url); put("title", title.ifBlank { url }); put("site_url", siteUrl)
-            put("folder", folder); put("added_at", System.currentTimeMillis())
+            put("folder", folder); put("added_at", System.currentTimeMillis()); put("remote_id", remoteId)
         }
         val id = writableDatabase.insertWithOnConflict("feeds", null, v, SQLiteDatabase.CONFLICT_IGNORE)
         return if (id > 0) id else feedIdByUrl(url) ?: -1
@@ -125,7 +155,17 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
     fun renameFeed(id: Long, title: String) = updateFeed(id, ContentValues().apply { put("title", title) })
     fun setFolder(id: Long, folder: String) = updateFeed(id, ContentValues().apply { put("folder", folder.trim()) })
     fun setMarkReadAfter(id: Long, days: Int) = updateFeed(id, ContentValues().apply { put("mark_read_after", days) })
+    fun setPinned(id: Long, pinned: Boolean) = updateFeed(id, ContentValues().apply { put("pinned", if (pinned) 1 else 0) })
+    fun setAlert(id: Long, alert: Boolean) = updateFeed(id, ContentValues().apply { put("alert", if (alert) 1 else 0) })
+    fun setFeedRemote(id: Long, remoteId: String?) = updateFeed(id, ContentValues().apply { put("remote_id", remoteId) })
+    /** The site's icon; an empty string means we looked and there wasn't one. */
+    fun setIcon(id: Long, url: String?) = updateFeed(id, ContentValues().apply { put("icon_url", url ?: ""); put("icon_checked", System.currentTimeMillis()) })
     private fun updateFeed(id: Long, v: ContentValues) { writableDatabase.update("feeds", v, "id = ?", arrayOf(id.toString())) }
+
+    /** Feeds whose site icon hasn't been looked for in the last month. */
+    fun feedsNeedingIcons(): List<Feed> = readableDatabase.rawQuery(
+        "$feedQuery WHERE (f.icon_url IS NULL OR f.icon_url = '') AND f.icon_checked < ?",
+        arrayOf((System.currentTimeMillis() - 30 * DAY).toString())).use { c -> buildList { while (c.moveToNext()) add(c.toFeed()) } }
 
     fun deleteFeed(id: Long) {
         val db = writableDatabase
@@ -137,64 +177,101 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
         } finally { db.endTransaction() }
     }
 
-    // ---- Stories ----
+    // ---------------- Stories ----------------
 
     /**
-     * Adds the stories that are new. On a feed's first fetch, anything older than a week starts out read,
-     * so following a busy site doesn't bury everything else. Returns how many were new.
+     * Adds the stories that are new and returns their ids. On a feed's first fetch, anything older than a week
+     * starts out read, so following a busy site doesn't bury everything else (those aren't counted as new).
+     * Stories from a sync service bring their own read and saved state.
      */
-    fun insertStories(feedId: Long, stories: List<ParsedStory>, firstFetch: Boolean): Int {
+    fun insertStories(feedId: Long, stories: List<ParsedStory>, firstFetch: Boolean): List<Long> {
         val now = System.currentTimeMillis()
         val db = writableDatabase
-        var added = 0
+        val added = mutableListOf<Long>()
         db.beginTransaction()
         try {
             for (s in stories) {
                 val published = if (s.published > 0) minOf(s.published, now) else now
                 val oldOnArrival = firstFetch && published < now - 7 * DAY
+                val read = s.read ?: oldOnArrival
                 val v = ContentValues().apply {
                     put("feed_id", feedId); put("guid", s.guid); put("url", s.url); put("title", s.title)
                     put("author", s.author); put("summary", s.summary); put("content", s.content)
                     put("image_url", s.imageUrl); put("video_url", s.videoUrl)
+                    put("audio_url", s.audioUrl); put("audio_type", s.audioType); put("audio_duration", s.audioDuration)
                     put("published", published); put("fetched_at", now)
-                    put("read", if (oldOnArrival) 1 else 0); put("read_at", if (oldOnArrival) now else 0)
+                    put("read", if (read) 1 else 0); put("read_at", if (read) now else 0)
+                    put("saved", if (s.saved == true) 1 else 0); put("remote_id", s.remoteId)
                 }
-                if (db.insertWithOnConflict("stories", null, v, SQLiteDatabase.CONFLICT_IGNORE) > 0 && !oldOnArrival) added++
+                val id = db.insertWithOnConflict("stories", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+                if (id > 0 && !read) added += id
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
         return added
     }
 
-    private val storyColumns = """s.id, s.feed_id, f.title AS feed_title, s.url, s.title, s.author, s.summary, s.content,
-        s.image_url, s.video_url, s.published, s.read, s.saved"""
+    private val listColumns = """s.id, s.feed_id, f.title AS feed_title, f.icon_url AS feed_icon, f.pinned AS feed_pinned, s.url, s.title, s.author,
+        s.summary, s.image_url, s.video_url, s.published, s.read, s.saved, s.audio_url, s.audio_type, s.audio_duration, s.audio_position, s.remote_id"""
 
-    private fun Cursor.toStory(withFull: Boolean = false) = Story(
+    private fun Cursor.toStory(withText: Boolean = false, snippet: String? = null) = Story(
         id = long("id"), feedId = long("feed_id"), feedTitle = str("feed_title") ?: "", url = str("url"),
-        title = str("title") ?: "", author = str("author"), summary = str("summary"), content = str("content"),
+        title = str("title") ?: "", author = str("author"), summary = str("summary"), content = if (withText) str("content") else null,
         imageUrl = str("image_url"), videoUrl = str("video_url"), published = long("published"),
-        read = int("read") == 1, saved = int("saved") == 1, fullContent = if (withFull) str("full_content") else null)
+        read = int("read") == 1, saved = int("saved") == 1, fullContent = if (withText) str("full_content") else null,
+        feedIcon = str("feed_icon")?.ifBlank { null }, feedPinned = int("feed_pinned") == 1,
+        audioUrl = str("audio_url"), audioType = str("audio_type"), audioDuration = int("audio_duration"),
+        audioPosition = long("audio_position"), remoteId = str("remote_id"), snippet = snippet)
+
+    private fun filterWhere(filter: Filter) = when (filter) {
+        Filter.UNREAD -> "s.read = 0 AND s.hidden = 0"
+        Filter.ALL -> "(s.hidden = 0 OR s.saved = 1)"
+        Filter.SAVED -> "s.saved = 1"
+    }
 
     /** Stories for a list, newest first. Leaves out the long text, which only the reader needs. */
     fun stories(filter: Filter, feedId: Long? = null, limit: Int = 600): List<Story> {
-        val where = buildList {
-            when (filter) {
-                Filter.UNREAD -> { add("s.read = 0"); add("s.hidden = 0") }
-                Filter.ALL -> add("(s.hidden = 0 OR s.saved = 1)")
-                Filter.SAVED -> add("s.saved = 1")
-            }
-            if (feedId != null) add("s.feed_id = $feedId")
-        }.joinToString(" AND ")
-        val order = if (filter == Filter.SAVED) "s.published DESC" else "s.published DESC, s.id DESC"
-        val sql = """SELECT s.id, s.feed_id, f.title AS feed_title, s.url, s.title, s.author, s.summary,
-            NULL AS content, s.image_url, s.video_url, s.published, s.read, s.saved
-            FROM stories s JOIN feeds f ON f.id = s.feed_id WHERE $where ORDER BY $order LIMIT $limit"""
+        val where = filterWhere(filter) + (if (feedId != null) " AND s.feed_id = $feedId" else "")
+        val sql = "SELECT $listColumns FROM stories s JOIN feeds f ON f.id = s.feed_id WHERE $where ORDER BY s.published DESC, s.id DESC LIMIT $limit"
         return readableDatabase.rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(c.toStory()) } }
     }
 
     fun story(id: Long): Story? = readableDatabase.rawQuery(
-        "SELECT $storyColumns, s.full_content FROM stories s JOIN feeds f ON f.id = s.feed_id WHERE s.id = ?",
-        arrayOf(id.toString())).use { c -> if (c.moveToFirst()) c.toStory(withFull = true) else null }
+        "SELECT $listColumns, s.content, s.full_content FROM stories s JOIN feeds f ON f.id = s.feed_id WHERE s.id = ?",
+        arrayOf(id.toString())).use { c -> if (c.moveToFirst()) c.toStory(withText = true) else null }
+
+    /** Stories whose title or text mention [query], newest first, each with a little text around the match. */
+    fun search(query: String, filter: Filter, limit: Int = 80): List<Story> {
+        val q = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        val sql = """SELECT $listColumns, s.content, s.full_content FROM stories s JOIN feeds f ON f.id = s.feed_id
+            WHERE ${filterWhere(filter)} AND (s.title LIKE ?1 ESCAPE '\' OR s.summary LIKE ?1 ESCAPE '\' OR s.content LIKE ?1 ESCAPE '\' OR s.full_content LIKE ?1 ESCAPE '\')
+            ORDER BY (s.title LIKE ?1 ESCAPE '\') DESC, s.published DESC LIMIT $limit"""
+        return readableDatabase.rawQuery(sql, arrayOf(q)).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val title = c.str("title") ?: ""
+                    val snippet = if (title.contains(query, true)) null
+                        else listOf(c.str("summary"), c.str("content"), c.str("full_content")).firstNotNullOfOrNull { snippetOf(it, query) }
+                    add(c.toStory(snippet = snippet))
+                }
+            }
+        }
+    }
+
+    private fun snippetOf(html: String?, query: String): String? {
+        if (html.isNullOrBlank()) return null
+        val text = html.replace(Regex("<[^>]+>"), " ").replace(Regex("&nbsp;|&#160;"), " ").replace("&amp;", "&")
+            .replace("&quot;", "\"").replace("&#39;", "'").replace(Regex("\\s+"), " ")
+        val i = text.indexOf(query, ignoreCase = true)
+        if (i < 0) return null
+        val start = maxOf(0, text.lastIndexOf(' ', maxOf(0, i - 50)).takeIf { it >= 0 } ?: 0)
+        val end = minOf(text.length, i + query.length + 90)
+        return (if (start > 0) "…" else "") + text.substring(start, end).trim() + (if (end < text.length) "…" else "")
+    }
+
+    /** Feeds whose name matches, for search. */
+    fun searchFeeds(query: String): List<Feed> = readableDatabase.rawQuery("$feedQuery WHERE f.title LIKE ? ORDER BY f.title COLLATE NOCASE",
+        arrayOf("%$query%")).use { c -> buildList { while (c.moveToNext()) add(c.toFeed()) } }
 
     fun setRead(ids: Collection<Long>, read: Boolean) {
         if (ids.isEmpty()) return
@@ -203,8 +280,9 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
         db.beginTransaction()
         try {
             for (chunk in ids.chunked(500)) {
-                db.execSQL("UPDATE stories SET read = ?, read_at = ? WHERE id IN (${chunk.joinToString(",")})",
-                    arrayOf<Any>(if (read) 1 else 0, if (read) now else 0))
+                val list = chunk.joinToString(",")
+                db.execSQL("UPDATE stories SET read = ?, read_at = ? WHERE id IN ($list)", arrayOf<Any>(if (read) 1 else 0, if (read) now else 0))
+                queueRemote(db, "SELECT remote_id FROM stories WHERE remote_id IS NOT NULL AND id IN ($list)", if (read) "read" else "unread")
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
@@ -223,11 +301,17 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
     }
 
     fun setSaved(id: Long, saved: Boolean) {
-        writableDatabase.execSQL("UPDATE stories SET saved = ? WHERE id = ?", arrayOf<Any>(if (saved) 1 else 0, id))
+        val db = writableDatabase
+        db.execSQL("UPDATE stories SET saved = ? WHERE id = ?", arrayOf<Any>(if (saved) 1 else 0, id))
+        queueRemote(db, "SELECT remote_id FROM stories WHERE remote_id IS NOT NULL AND id = $id", if (saved) "save" else "unsave")
     }
 
     fun setFullContent(id: Long, html: String) {
         writableDatabase.update("stories", ContentValues().apply { put("full_content", html) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun setAudioPosition(id: Long, ms: Long) {
+        writableDatabase.execSQL("UPDATE stories SET audio_position = ? WHERE id = ?", arrayOf<Any>(ms, id))
     }
 
     /** The unread stories in a list, for "Mark all read" (and its Undo). */
@@ -273,9 +357,86 @@ class Db private constructor(context: Context) : SQLiteOpenHelper(context, "feed
         db.execSQL("DELETE FROM stories WHERE hidden = 1 AND saved = 0 AND published < ?", arrayOf<Any>(now - 400 * DAY))
     }
 
+    // ---------------- Offline downloads ----------------
+
+    /** Stories worth downloading ahead: unread or saved, recent, with a web page, not downloaded yet. */
+    fun toDownload(days: Int, limit: Int = 150): List<Story> = readableDatabase.rawQuery(
+        """SELECT $listColumns, s.content, s.full_content FROM stories s JOIN feeds f ON f.id = s.feed_id
+           WHERE (s.read = 0 OR s.saved = 1) AND s.hidden = 0 AND s.url IS NOT NULL AND s.published > ?
+           ORDER BY s.saved DESC, s.published DESC LIMIT $limit""",
+        arrayOf((System.currentTimeMillis() - days * DAY).toString())).use { c -> buildList { while (c.moveToNext()) add(c.toStory(withText = true)) } }
+
+    /** Stories readable offline (with their full text) and roughly how much space the text takes. */
+    fun offlineStats(): Pair<Int, Long> = readableDatabase.rawQuery(
+        """SELECT COUNT(*), COALESCE(SUM(LENGTH(COALESCE(full_content, '')) + LENGTH(COALESCE(content, ''))), 0) FROM stories
+           WHERE hidden = 0 AND (full_content IS NOT NULL OR LENGTH(COALESCE(content, '')) > 1500)""", null).use { c ->
+        c.moveToFirst(); c.getInt(0) to c.getLong(1)
+    }
+
+    fun clearDownloads() { writableDatabase.execSQL("UPDATE stories SET full_content = NULL WHERE saved = 0") }
+
+    // ---------------- Sync ----------------
+
+    private fun queueRemote(db: SQLiteDatabase, select: String, action: String) {
+        val now = System.currentTimeMillis()
+        db.rawQuery(select, null).use { c ->
+            while (c.moveToNext()) {
+                val rid = c.getString(0)
+                // Only the latest change per story matters
+                val opposite = when (action) { "read" -> "unread"; "unread" -> "read"; "save" -> "unsave"; else -> "save" }
+                db.delete("pending", "remote_id = ? AND action IN (?, ?)", arrayOf(rid, action, opposite))
+                db.insert("pending", null, ContentValues().apply { put("remote_id", rid); put("action", action); put("at", now) })
+            }
+        }
+    }
+
+    class Pending(val id: Long, val remoteId: String, val action: String)
+
+    fun pending(): List<Pending> = readableDatabase.rawQuery("SELECT id, remote_id, action FROM pending ORDER BY id", null).use { c ->
+        buildList { while (c.moveToNext()) add(Pending(c.getLong(0), c.getString(1), c.getString(2))) }
+    }
+
+    fun clearPending(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        writableDatabase.execSQL("DELETE FROM pending WHERE id IN (${ids.joinToString(",")})")
+    }
+
+    /** Applies the service's view of what's read and saved, without queueing anything back. */
+    fun applyRemoteState(unreadIds: Set<String>, savedIds: Set<String>) {
+        val db = writableDatabase
+        val pendingIds = pending().map { it.remoteId }.toSet()
+        db.beginTransaction()
+        try {
+            db.rawQuery("SELECT id, remote_id, read, saved FROM stories WHERE remote_id IS NOT NULL", null).use { c ->
+                while (c.moveToNext()) {
+                    val rid = c.getString(1)
+                    if (rid in pendingIds) continue
+                    val read = if (rid in unreadIds) 0 else 1
+                    val saved = if (rid in savedIds) 1 else 0
+                    if (read != c.getInt(2) || saved != c.getInt(3)) {
+                        db.execSQL("UPDATE stories SET read = ?, saved = ? WHERE id = ?", arrayOf<Any>(read, saved, c.getLong(0)))
+                    }
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun knownRemoteIds(): Set<String> = readableDatabase.rawQuery("SELECT remote_id FROM stories WHERE remote_id IS NOT NULL", null).use { c ->
+        buildSet { while (c.moveToNext()) add(c.getString(0)) }
+    }
+
+    /** Leaving sync: stories and feeds stay, but forget their ids at the service. */
+    fun forgetRemote() {
+        writableDatabase.execSQL("UPDATE stories SET remote_id = NULL")
+        writableDatabase.execSQL("UPDATE feeds SET remote_id = NULL")
+        writableDatabase.delete("pending", null, null)
+    }
+
     /** Wipes everything; used by the test mode before it loads its sample stories. */
     fun clearAll() {
         writableDatabase.delete("stories", null, null)
         writableDatabase.delete("feeds", null, null)
+        writableDatabase.delete("pending", null, null)
     }
 }

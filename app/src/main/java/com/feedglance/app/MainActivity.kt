@@ -44,6 +44,13 @@ class MainActivity : AppCompatActivity(), StoryList.Host {
         if (intent.getBooleanExtra("smokeTest", false)) {
             Refresher.offline = true
             Demo.seed(this)
+            // The test can ask for a list style, page colour or mute word; otherwise everything is as new
+            val prefs = Prefs(this)
+            prefs.listStyle = intent.getStringExtra("style") ?: "cards"
+            prefs.readerTheme = intent.getStringExtra("page") ?: "app"
+            prefs.muteWords = listOfNotNull(intent.getStringExtra("mute"))
+            prefs.muteDim = intent.getBooleanExtra("muteDim", false)
+            prefs.favouritesFirst = true
         }
         setContentView(R.layout.activity_main)
         pages = findViewById(R.id.pages)
@@ -71,7 +78,11 @@ class MainActivity : AppCompatActivity(), StoryList.Host {
         }
         show(start, animate = false)
         handleShare(intent)
-        if (intent.getStringExtra("open") == "settings") openSettings()
+        when (intent.getStringExtra("open")) {
+            "settings" -> openSettings()
+            "search" -> SearchActivity.open(this, intent.getStringExtra("q"))
+            "mute" -> MuteActivity.open(this)
+        }
 
         // First launch with feeds: fetch straight away rather than waiting for the background check
         if (savedInstanceState == null && !Refresher.offline) lifecycleScope.launch {
@@ -173,5 +184,6 @@ class MainActivity : AppCompatActivity(), StoryList.Host {
     override fun snackbarAnchor(): View = navBar
     override fun openDiscover() = show(Tab.DISCOVER)
     override fun openSettings() { startActivity(Intent(this, SettingsActivity::class.java)) }
+    override fun openFeedMenu(feed: Feed) { FeedMenu.show(this, feed) { today?.reload() } }
     fun openFeed(feed: Feed) { FeedActivity.open(this, feed.id) }
 }

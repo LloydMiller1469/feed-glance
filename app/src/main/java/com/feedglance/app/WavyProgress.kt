@@ -31,6 +31,10 @@ class WavyProgress @JvmOverloads constructor(context: Context, attrs: AttributeS
         addUpdateListener { _, v, _ -> shown = v; invalidate() }
     }
 
+    fun setColours(waveColour: Int, trackColour: Int) {
+        wave.color = waveColour; track.color = trackColour; invalidate()
+    }
+
     /** 0 to 1. */
     var progress: Float
         get() = target

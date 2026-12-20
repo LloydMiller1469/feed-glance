@@ -52,6 +52,7 @@ object FeedParser {
         var guid: String? = null; var link: String? = null; var title: String? = null; var author: String? = null
         var summary: String? = null; var content: String? = null; var image: String? = null; var video: String? = null
         var date: Long = 0; var updated: Long = 0
+        var audio: String? = null; var audioType: String? = null; var duration: Int = 0
     }
 
     private fun newParser(bytes: ByteArray): XmlPullParser {
@@ -115,7 +116,8 @@ object FeedParser {
                 ns == NS_DC && p.name == "creator" -> item.author = item.author ?: clean(readText(p))
                 ns == NS_DC && p.name == "date" -> item.date = item.date.takeIf { it > 0 } ?: parseDate(readText(p))
                 ns == NS_MEDIA -> readMedia(p, item)
-                ns == NS_ITUNES && p.name == "image" -> item.image = item.image ?: p.getAttributeValue(null, "href")
+                ns == NS_ITUNES && p.name == "image" -> { item.image = item.image ?: p.getAttributeValue(null, "href"); skip(p) }
+                ns == NS_ITUNES && p.name == "duration" -> item.duration = parseDuration(readText(p))
                 ns.isNotEmpty() -> skip(p)
                 p.name == "title" -> item.title = readText(p)
                 p.name == "link" -> item.link = item.link ?: readText(p).trim().ifBlank { null }
@@ -218,6 +220,7 @@ object FeedParser {
                 val type = p.getAttributeValue(null, "type") ?: ""
                 if (medium == "image" || type.startsWith("image/")) item.image = item.image ?: url
                 else if (medium == "video" || type.startsWith("video/")) item.video = item.video ?: url
+                else if (medium == "audio" || type.startsWith("audio/")) { item.audio = item.audio ?: url; item.audioType = item.audioType ?: type.ifBlank { null } }
                 // A media:content can hold its own thumbnail
                 val depth = p.depth
                 while (true) {
@@ -249,6 +252,9 @@ object FeedParser {
         when {
             t.startsWith("image/") -> item.image = item.image ?: url
             t.startsWith("video/") -> item.video = item.video ?: url
+            t.startsWith("audio/") || (t.isBlank() && Regex("\\.(mp3|m4a|aac|ogg|opus)(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)) -> {
+                if (item.audio == null) { item.audio = url; item.audioType = t.ifBlank { null } }
+            }
         }
     }
 
@@ -340,7 +346,14 @@ object FeedParser {
         return ParsedStory(
             guid = guid.take(500), url = link, title = title, author = item.author?.ifBlank { null },
             summary = item.summary, content = item.content, imageUrl = image?.let { absolute(link ?: base, it.replace("&amp;", "&")) },
-            videoUrl = video?.let { absolute(link ?: base, it) }, published = item.date)
+            videoUrl = video?.let { absolute(link ?: base, it) }, published = item.date,
+            audioUrl = item.audio?.let { absolute(link ?: base, it) }, audioType = item.audioType, audioDuration = item.duration)
+    }
+
+    /** "01:02:03", "62:03" or "3723" seconds. */
+    fun parseDuration(raw: String): Int {
+        val parts = raw.trim().split(':').map { it.trim().toDoubleOrNull() ?: return 0 }
+        return parts.fold(0.0) { acc, v -> acc * 60 + v }.toInt()
     }
 
     /** Text without markup or HTML entities. */

@@ -40,6 +40,18 @@
                 android:maxLines="1"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="16sp" />
+            <ImageButton
+                android:id="@+id/artListen"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:visibility="gone"
+                android:background="@drawable/circle"
+                android:backgroundTint="@android:color/transparent"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:contentDescription="Listen"
+                android:src="@drawable/ic_listen"
+                app:tint="?attr/colorOnSurfaceVariant" />
             <TextView
                 android:id="@+id/artText"
                 android:layout_width="48dp"
@@ -91,6 +103,7 @@
             app:trackCornerRadius="4dp" />
 
         <FrameLayout
+            android:id="@+id/artBody"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1">
@@ -99,10 +112,20 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
             <View
+                android:id="@+id/artFade"
                 android:layout_width="match_parent"
                 android:layout_height="120dp"
                 android:layout_gravity="bottom"
                 android:background="@drawable/fade_bottom" />
+            <FrameLayout
+                android:id="@+id/artPlayerSlot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="86dp"
+                android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/artBar"
                 android:layout_width="match_parent"

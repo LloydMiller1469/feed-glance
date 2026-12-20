@@ -17,6 +17,14 @@ class ZoomImageView(context: Context) : AppCompatImageView(context) {
     private val shown = Matrix()
     private val values = FloatArray(9)
     var onTap: (() -> Unit)? = null
+    /** Dragging down (or up) while not zoomed in, to close the viewer. */
+    var onDrag: ((Float) -> Unit)? = null
+    var onDragEnd: ((Boolean) -> Unit)? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var dragging = false
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private var velocity: android.view.VelocityTracker? = null
 
     init { scaleType = ScaleType.MATRIX }
 
@@ -87,6 +95,34 @@ class ZoomImageView(context: Context) : AppCompatImageView(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.rawX; downY = event.rawY; dragging = false
+                velocity?.recycle(); velocity = android.view.VelocityTracker.obtain()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - downX; val dy = event.rawY - downY
+                if (!dragging && onDrag != null && event.pointerCount == 1 && userScale() <= 1.01f &&
+                    kotlin.math.abs(dy) > slop && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.5f) {
+                    dragging = true
+                }
+            }
+        }
+        velocity?.addMovement(event)
+        if (dragging) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+            val dy = event.rawY - downY
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> onDrag?.invoke(dy)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    velocity?.computeCurrentVelocity(1000)
+                    val fling = kotlin.math.abs(velocity?.yVelocity ?: 0f) > 1800f * resources.displayMetrics.density / 2.5f
+                    dragging = false
+                    onDragEnd?.invoke(event.actionMasked == MotionEvent.ACTION_UP && (kotlin.math.abs(dy) > height * 0.18f || fling))
+                }
+            }
+            return true
+        }
         scaler.onTouchEvent(event)
         gestures.onTouchEvent(event)
         parent?.requestDisallowInterceptTouchEvent(userScale() > 1.01f || event.pointerCount > 1)

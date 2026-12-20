@@ -2,7 +2,11 @@ package com.feedglance.app
 
 import android.content.ContentValues
 import android.content.Context
+import android.animation.ValueAnimator
 import android.content.Intent
+import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
+import androidx.dynamicanimation.animation.DynamicAnimation
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
@@ -32,12 +36,15 @@ import kotlinx.coroutines.withContext
 class ViewerActivity : AppCompatActivity() {
 
     companion object {
-        fun open(context: Context, pictures: List<Readable.Picture>, index: Int, source: String?, title: String?) {
+        /** [from] is where the picture sits on screen, so it can zoom out of the page and back into it. */
+        fun open(context: Context, pictures: List<Readable.Picture>, index: Int, source: String?, title: String?, from: Rect? = null) {
             context.startActivity(Intent(context, ViewerActivity::class.java)
                 .putExtra("urls", pictures.map { it.url }.toTypedArray())
                 .putExtra("captions", pictures.map { it.caption ?: "" }.toTypedArray())
                 .putExtra("index", index)
+                .putExtra("from", from)
                 .putExtra("source", listOfNotNull(source, title).joinToString(" · ")))
+            (context as? android.app.Activity)?.overridePendingTransition(0, 0)
         }
     }
 
@@ -47,6 +54,10 @@ class ViewerActivity : AppCompatActivity() {
     private lateinit var strip: RecyclerView
     private lateinit var chrome: View
     private var current = 0
+    private var start = 0
+    private var from: Rect? = null
+    private lateinit var backdrop: ColorDrawable
+    private var closing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,11 +65,19 @@ class ViewerActivity : AppCompatActivity() {
         urls = intent.getStringArrayExtra("urls") ?: emptyArray()
         captions = intent.getStringArrayExtra("captions") ?: emptyArray()
         current = intent.getIntExtra("index", 0).coerceIn(0, maxOf(0, urls.size - 1))
+        start = current
+        from = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra("from", Rect::class.java)
+            else @Suppress("DEPRECATION") intent.getParcelableExtra("from")
+        backdrop = ColorDrawable(0xFF0C1211.toInt())
+        findViewById<View>(R.id.viewRoot).background = backdrop
         chrome = findViewById(R.id.viewChrome)
         pages = findViewById(R.id.viewPages)
         strip = findViewById(R.id.viewStrip)
         findViewById<TextView>(R.id.viewSource).text = intent.getStringExtra("source")
-        findViewById<View>(R.id.viewClose).setOnClickListener { finish() }
+        findViewById<View>(R.id.viewClose).setOnClickListener { close() }
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = close()
+        })
         findViewById<View>(R.id.viewShare).setOnClickListener { shareLink(this, "Picture", urls.getOrNull(current)) }
         val save = findViewById<View>(R.id.viewSave)
         if (Build.VERSION.SDK_INT < 29) save.visibility = View.GONE
@@ -81,6 +100,68 @@ class ViewerActivity : AppCompatActivity() {
         strip.adapter = StripAdapter()
         strip.visibility = if (urls.size > 1) View.VISIBLE else View.GONE
         update()
+        if (savedInstanceState == null) zoomIn()
+    }
+
+    /** The picture grows out of the spot it had in the article, and the dark backdrop fades in. */
+    private fun zoomIn() {
+        val r = from
+        if (!Motion.on() || r == null || r.width() <= 0) return
+        backdrop.alpha = 0; chrome.alpha = 0f
+        pages.visibility = View.INVISIBLE
+        pages.post {
+            val loc = IntArray(2).also { pages.getLocationOnScreen(it) }
+            val s = maxOf(r.width().toFloat() / pages.width, 0.2f)
+            pages.pivotX = 0f; pages.pivotY = 0f
+            pages.scaleX = s; pages.scaleY = s
+            // Centre the shrunken page on the picture's old spot
+            pages.translationX = r.centerX() - loc[0] - pages.width * s / 2f
+            pages.translationY = r.centerY() - loc[1] - pages.height * s / 2f
+            pages.visibility = View.VISIBLE
+            for (p in listOf(DynamicAnimation.SCALE_X, DynamicAnimation.SCALE_Y)) Motion.spring(pages, p, 1f, 0.8f, 380f)
+            Motion.spring(pages, DynamicAnimation.TRANSLATION_X, 0f, 0.8f, 380f)
+            Motion.spring(pages, DynamicAnimation.TRANSLATION_Y, 0f, 0.8f, 380f)
+            ValueAnimator.ofInt(0, 255).apply { duration = 220; addUpdateListener { backdrop.alpha = it.animatedValue as Int } }.start()
+            chrome.animate().alpha(1f).setStartDelay(160).setDuration(180).start()
+        }
+    }
+
+    /** Back into the article: into the picture's spot if it's still the same picture, otherwise a fade. */
+    private fun close() {
+        if (closing) return
+        closing = true
+        val r = from
+        if (!Motion.on()) { finish(); overridePendingTransition(0, 0); return }
+        chrome.animate().alpha(0f).setDuration(120).start()
+        ValueAnimator.ofInt(backdrop.alpha, 0).apply { duration = 220; addUpdateListener { backdrop.alpha = it.animatedValue as Int } }.start()
+        val a = pages.animate().setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator())
+        if (r != null && current == start && r.width() > 0) {
+            val loc = IntArray(2).also { pages.getLocationOnScreen(it) }
+            val s = r.width().toFloat() / pages.width
+            pages.pivotX = 0f; pages.pivotY = 0f
+            a.scaleX(s).scaleY(s)
+                .translationX(r.centerX() - (loc[0] - pages.translationX) - pages.width * s / 2f)
+                .translationY(r.centerY() - (loc[1] - pages.translationY) - pages.height * s / 2f)
+        } else a.alpha(0f)
+        a.withEndAction { finish(); overridePendingTransition(0, 0) }.start()
+    }
+
+    /** Dragging a picture down (when it isn't zoomed in) pulls it away; let go far enough and it closes. */
+    private fun dragged(dy: Float) {
+        pages.translationY = dy
+        val f = (1f - kotlin.math.abs(dy) / (pages.height * 0.6f)).coerceIn(0f, 1f)
+        backdrop.alpha = (255 * f).toInt()
+        chrome.alpha = f
+        pages.scaleX = 1f - (1f - f) * 0.15f; pages.scaleY = pages.scaleX
+    }
+
+    private fun dragEnded(dismiss: Boolean) {
+        if (dismiss) { close(); return }
+        Motion.spring(pages, DynamicAnimation.TRANSLATION_Y, 0f, 0.65f, 500f)
+        Motion.spring(pages, DynamicAnimation.SCALE_X, 1f, 0.65f, 500f)
+        Motion.spring(pages, DynamicAnimation.SCALE_Y, 1f, 0.65f, 500f)
+        ValueAnimator.ofInt(backdrop.alpha, 255).apply { duration = 160; addUpdateListener { backdrop.alpha = it.animatedValue as Int } }.start()
+        chrome.animate().alpha(1f).setDuration(160).start()
     }
 
     private fun update() {
@@ -125,6 +206,8 @@ class ViewerActivity : AppCompatActivity() {
             val v = ZoomImageView(parent.context)
             v.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             v.onTap = { toggleChrome() }
+            v.onDrag = { dragged(it) }
+            v.onDragEnd = { dragEnded(it) }
             return object : RecyclerView.ViewHolder(v) {}
         }
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {

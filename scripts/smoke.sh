@@ -150,6 +150,55 @@ up; shot Settings2
 up; shot Settings3
 up; shot Settings4
 
+# 6b. New in this version: list styles, page colours, search, mute words, picture swipe-down
+start --es style compact
+crashed "compact list" && FAIL=1
+shot Compact
+start --es style magazine
+crashed "magazine" && FAIL=1
+shot Magazine
+up; shot MagazineLower
+start --es page paper
+if tapText "Small websites are having a moment again"; then
+  sleep 4; crashed "paper page" && FAIL=1; shot ReaderPaper
+  tapText "Text, pictures and video" && sleep 2 && { up; shot ReadingPanelPaper; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+  # A picture zooms out of the page; dragging it down puts it back
+  up; up; up; up
+  if tapText "A link page with stacked buttons" || tapText "A personal homepage"; then
+    sleep 1; shot ViewerOpening; sleep 2
+    adb shell input swipe $X $((H / 2)) $X $((H * 9 / 10)) 350; sleep 2
+    crashed "viewer swipe down" && FAIL=1
+    shot ViewerDismissed
+  fi
+fi
+start --es page black
+tapText "Small websites are having a moment again" && sleep 4 && { crashed "black page" && FAIL=1; shot ReaderBlack; }
+start --es open search --es q tomato
+sleep 3
+crashed "search" && FAIL=1
+shot Search
+start --es open mute
+sleep 2
+if tapText "Add a word or phrase"; then
+  adb shell input text "crypto"; sleep 1
+  tapText "Add"; sleep 2
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+fi
+crashed "mute words" && FAIL=1
+shot Mute
+start --es mute crypto --ez muteDim true --es style compact
+up; up; sleep 1
+crashed "muted dimmed" && FAIL=1
+shot MutedDimmed
+start
+XY=$(find_xy "~Sky and Signal,")
+if [ -n "$XY" ]; then
+  adb shell input swipe $XY $XY 900; sleep 2
+  crashed "favourite menu" && FAIL=1
+  shot FavouriteMenu
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+fi
+
 # 7. Dark mode
 adb shell cmd uimode night yes; sleep 2
 start

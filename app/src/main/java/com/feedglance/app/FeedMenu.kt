@@ -33,6 +33,13 @@ object FeedMenu {
                 sheet.dismiss(); changed(false)
             }
         }
+        ui.row(if (feed.pinned) R.drawable.ic_pin_filled else R.drawable.ic_pin,
+            if (feed.pinned) "Remove from favourites" else "Add to favourites", if (feed.pinned) null else "Shows at the top of Today", chevron = false) {
+            activity.lifecycleScope.launch {
+                withContext(Dispatchers.IO) { db.setPinned(feed.id, !feed.pinned) }
+                sheet.dismiss(); changed(false)
+            }
+        }
         ui.row(R.drawable.ic_edit, "Rename", feed.title) {
             sheet.dismiss()
             ask(activity, "Rename feed", feed.title) { name ->
@@ -73,6 +80,27 @@ object FeedMenu {
         }
         sheet.setContentView(NestedScrollView(activity).apply { addView(content) })
         sheet.show()
+    }
+
+    /** Tick the feeds to keep at the top of Today. */
+    fun pickFavourites(activity: AppCompatActivity, done: () -> Unit) {
+        val db = Db.get(activity)
+        activity.lifecycleScope.launch {
+            val feeds = withContext(Dispatchers.IO) { db.feeds() }.sortedBy { it.title.lowercase() }
+            if (feeds.isEmpty()) return@launch
+            val checked = feeds.map { it.pinned }.toBooleanArray()
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("Favourite feeds")
+                .setMultiChoiceItems(feeds.map { it.title }.toTypedArray(), checked) { _, which, on -> checked[which] = on }
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Done") { _, _ ->
+                    activity.lifecycleScope.launch {
+                        withContext(Dispatchers.IO) { feeds.forEachIndexed { i, f -> if (f.pinned != checked[i]) db.setPinned(f.id, checked[i]) } }
+                        done()
+                    }
+                }
+                .show()
+        }
     }
 
     private fun chooseFolder(activity: AppCompatActivity, feed: Feed, done: () -> Unit) {

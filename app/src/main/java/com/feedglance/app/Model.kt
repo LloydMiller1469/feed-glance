@@ -14,6 +14,14 @@ data class Feed(
     val markReadAfter: Int,
     val unread: Int = 0,
     val newest: Long = 0,
+    /** The site's own little logo, if it has one. */
+    val iconUrl: String? = null,
+    /** Pinned to the Favourites row at the top of Today. */
+    val pinned: Boolean = false,
+    /** Notify straight away about new stories. */
+    val alert: Boolean = false,
+    /** Its id at the sync service, when sync is on. */
+    val remoteId: String? = null,
 )
 
 /** One story (an item or entry in a feed). */
@@ -32,6 +40,18 @@ data class Story(
     var read: Boolean,
     var saved: Boolean,
     val fullContent: String? = null,
+    val feedIcon: String? = null,
+    val feedPinned: Boolean = false,
+    /** A podcast episode or other audio. */
+    val audioUrl: String? = null,
+    val audioType: String? = null,
+    /** Length in seconds, when the feed says. */
+    val audioDuration: Int = 0,
+    /** Where you stopped listening, in milliseconds. */
+    var audioPosition: Long = 0,
+    val remoteId: String? = null,
+    /** For search results: a little text around the match. */
+    val snippet: String? = null,
 )
 
 /** A story as it comes out of a feed, before it has an id. */
@@ -45,6 +65,13 @@ data class ParsedStory(
     val imageUrl: String?,
     val videoUrl: String?,
     val published: Long,
+    val audioUrl: String? = null,
+    val audioType: String? = null,
+    val audioDuration: Int = 0,
+    /** From a sync service: its id, and whether it's already read or saved there. */
+    val remoteId: String? = null,
+    val read: Boolean? = null,
+    val saved: Boolean? = null,
 )
 
 /** What a feed's own file says about it. */

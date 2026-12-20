@@ -51,10 +51,13 @@ class StoryList(
         fun openDiscover()
         fun openSettings()
         fun openFeedMenu(feed: Feed) {}
+        /** Opens a story beside the list (tablets). False to open it in its own screen. */
+        fun openStory(id: Long, ids: LongArray, from: View?): Boolean = false
     }
 
     private sealed class Row {
         object Header : Row()
+        object Favourites : Row()
         class Hero(val story: Story) : Row()
         class Section(val label: String, val markAll: Boolean) : Row()
         class Item(val story: Story) : Row()
@@ -79,6 +82,16 @@ class StoryList(
     private var heroId: Long? = null
     /** Stories already marked read by scrolling past them, so each is only marked once. */
     private val scrolledPast = HashSet<Long>()
+    /** Favourite feeds, for the row at the top of Today. */
+    private var pinned: List<Feed> = emptyList()
+    /** Stories that mention a mute word, shown dimmed (when they aren't hidden altogether). */
+    private var muted: Set<Long> = emptySet()
+    /** A row that was just swiped, to give it a little springy nudge as it settles back. */
+    private var nudge: Pair<Long, Int>? = null
+    private var style = prefs.listStyle
+    /** The settings the list was built with; if they change while you're away, it's loaded afresh. */
+    private var loadedWith = ""
+    private fun listSettings() = listOf(prefs.listStyle, prefs.favouritesFirst, prefs.muteWords, prefs.muteDim, prefs.muteWholeWords).toString()
 
     init {
         list.layoutManager = LinearLayoutManager(activity)
@@ -117,7 +130,11 @@ class StoryList(
                 Triple(db.stories(filter, feedId), db.counts(), feedId?.let { db.feed(it) })
             }
             val unreadFeeds = withContext(Dispatchers.IO) { db.feedsWithUnread() }
-            stories = result.first; counts = result.second; feed = result.third; feedsWithUnread = unreadFeeds
+            pinned = if (mode == Mode.TODAY) withContext(Dispatchers.IO) { db.pinnedFeeds() } else emptyList()
+            val (kept, dimmed) = withContext(Dispatchers.Default) { applyMuteWords(result.first) }
+            stories = kept; muted = dimmed; counts = result.second; feed = result.third; feedsWithUnread = unreadFeeds
+            style = prefs.listStyle
+            loadedWith = listSettings()
             if (mode == Mode.FEED && !loaded && filter == Filter.UNREAD && stories.isEmpty() && (feed?.unread ?: 0) == 0) {
                 // A feed with nothing unread opens on All
                 loaded = true; filter = Filter.ALL; reload(); return@launch
@@ -139,8 +156,9 @@ class StoryList(
 
     /** After the reader: picks up what was read or saved there, without reshuffling the list. */
     fun syncStates() {
-        if (!loaded) { reload(); return }
+        if (!loaded || listSettings() != loadedWith) { reload(); return }
         activity.lifecycleScope.launch {
+            if (mode == Mode.TODAY) pinned = withContext(Dispatchers.IO) { db.pinnedFeeds() }
             val states = withContext(Dispatchers.IO) { db.states(stories.map { it.id }) }
             counts = withContext(Dispatchers.IO) { db.counts() }
             for (s in stories) states[s.id]?.let { (r, sv) -> s.read = r; s.saved = sv }
@@ -152,13 +170,23 @@ class StoryList(
 
     private fun hidesReadNow() = prefs.hideReadNow && filter == Filter.UNREAD
 
+    /** Leaves out (or dims) stories that mention a mute word. Saved stories are never hidden. */
+    private fun applyMuteWords(all: List<Story>): Pair<List<Story>, Set<Long>> {
+        if (mode == Mode.SAVED || prefs.muteWords.isEmpty()) return all to emptySet()
+        val matcher = prefs.muteMatcher()
+        val hits = all.filter { !it.saved && matcher(muteText(it)) != null }.map { it.id }.toHashSet()
+        if (hits.isEmpty()) return all to emptySet()
+        return if (prefs.muteDim) all to hits else all.filter { it.id !in hits } to emptySet()
+    }
+
     private fun build() {
         val out = mutableListOf<Row>(Row.Header)
+        if (mode == Mode.TODAY && pinned.isNotEmpty()) out += Row.Favourites
         if (stories.isEmpty()) {
             out += Row.Empty
         } else {
             var rest = stories
-            if (mode == Mode.TODAY) {
+            if (mode == Mode.TODAY && style == "cards") {
                 val pictures = prefs.picturesAllowed()
                 val hero = stories.firstOrNull { it.id == heroId }
                     ?: stories.take(12).firstOrNull { !it.read && pictures && it.imageUrl != null }
@@ -167,15 +195,24 @@ class StoryList(
                 out += Row.Hero(hero)
                 rest = stories - hero
             }
-            var lastLabel: String? = null
-            var first = true
-            for (s in rest) {
-                val label = dayLabel(s.published, afterHero = mode == Mode.TODAY)
-                if (label != lastLabel) {
-                    out += Row.Section(label, first && filter != Filter.SAVED && stories.any { !it.read })
-                    lastLabel = label; first = false
+            val canMarkAll = filter != Filter.SAVED && stories.any { !it.read }
+            val fromFavourites = if (mode == Mode.TODAY && prefs.favouritesFirst) rest.filter { it.feedPinned } else emptyList()
+            if (fromFavourites.isNotEmpty() && fromFavourites.size < rest.size) {
+                out += Row.Section("From your favourites", canMarkAll)
+                fromFavourites.forEach { out += Row.Item(it) }
+                out += Row.Section("Everything else", false)
+                rest.filter { !it.feedPinned }.forEach { out += Row.Item(it) }
+            } else {
+                var lastLabel: String? = null
+                var first = true
+                for (s in rest) {
+                    val label = dayLabel(s.published, afterHero = mode == Mode.TODAY && style == "cards")
+                    if (label != lastLabel) {
+                        out += Row.Section(label, first && canMarkAll)
+                        lastLabel = label; first = false
+                    }
+                    out += Row.Item(s)
                 }
-                out += Row.Item(s)
             }
         }
         rows = out
@@ -207,9 +244,20 @@ class StoryList(
 
     // ---------------- Actions ----------------
 
-    private fun open(story: Story) {
-        val ids = rows.mapNotNull { when (it) { is Row.Hero -> it.story.id; is Row.Item -> it.story.id; else -> null } }
-        ArticleActivity.open(activity, story.id, ids.toLongArray())
+    private fun open(story: Story, from: View? = null) {
+        val ids = rows.mapNotNull { when (it) { is Row.Hero -> it.story.id; is Row.Item -> it.story.id; else -> null } }.toLongArray()
+        if (!host.openStory(story.id, ids, from)) ArticleActivity.open(activity, story.id, ids, from)
+    }
+
+    /** The story with this id is on screen elsewhere (the reader beside the list) and changed. */
+    fun storyChanged(changed: Story) {
+        val s = stories.firstOrNull { it.id == changed.id } ?: return
+        val unreadBefore = !s.read
+        s.read = changed.read; s.saved = changed.saved
+        if (unreadBefore != !s.read) counts = counts.copy(unread = (counts.unread + if (s.read) -1 else 1).coerceAtLeast(0))
+        val pos = positionOf(s)
+        if (pos >= 0) adapter.notifyItemChanged(pos)
+        adapter.notifyItemChanged(0)
     }
 
     private fun positionOf(story: Story) = rows.indexOfFirst { (it is Row.Item && it.story.id == story.id) || (it is Row.Hero && it.story.id == story.id) }
@@ -327,17 +375,20 @@ class StoryList(
     private inner class Adapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount() = rows.size
         override fun getItemViewType(position: Int) = when (rows[position]) {
-            is Row.Header -> 0; is Row.Hero -> 1; is Row.Section -> 2; is Row.Item -> 3; is Row.Empty -> 4
+            is Row.Header -> 0; is Row.Hero -> 1; is Row.Section -> 2; is Row.Empty -> 4; is Row.Favourites -> 7
+            is Row.Item -> when (style) { "compact" -> 5; "magazine" -> 6; else -> 3 }
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val inf = LayoutInflater.from(parent.context)
             val layout = when (viewType) {
                 0 -> R.layout.item_header; 1 -> R.layout.item_hero; 2 -> R.layout.item_section
-                3 -> R.layout.item_story; else -> R.layout.item_empty
+                3 -> R.layout.item_story; 5 -> R.layout.item_compact; 6 -> R.layout.item_magazine
+                7 -> R.layout.item_favourites; else -> R.layout.item_empty
             }
             val v = inf.inflate(layout, parent, false)
             if (viewType == 1) Motion.press(v)
+            if (viewType == 6) Motion.press(v.findViewById(R.id.magCard))
             return object : RecyclerView.ViewHolder(v) {}
         }
 
@@ -349,6 +400,7 @@ class StoryList(
                 is Row.Section -> bindSection(v, row)
                 is Row.Item -> bindStory(v, row.story)
                 is Row.Empty -> bindEmpty(v)
+                is Row.Favourites -> bindFavourites(v)
             }
         }
     }
@@ -363,6 +415,10 @@ class StoryList(
         when (mode) {
             Mode.TODAY -> {
                 title.text = "Today"
+                v.findViewById<ImageButton>(R.id.headSearch).apply {
+                    visibility = View.VISIBLE
+                    setOnClickListener { SearchActivity.open(activity) }
+                }
                 action2.visibility = View.VISIBLE
                 action2.setImageResource(R.drawable.ic_settings); action2.contentDescription = "Settings"
                 action2.setOnClickListener { host.openSettings() }
@@ -405,6 +461,70 @@ class StoryList(
             val chip = chips.getChildAt(i) as Chip
             if ((chip.tag == filter) != chip.isChecked) chip.isChecked = chip.tag == filter
         }
+        val styleButton = v.findViewById<MaterialButton>(R.id.headStyle)
+        styleButton.visibility = View.VISIBLE
+        styleButton.text = when (style) { "compact" -> "Compact"; "magazine" -> "Magazine"; else -> "Cards" }
+        styleButton.contentDescription = "List style: ${styleButton.text}"
+        styleButton.setOnClickListener { chooseStyle(it) }
+    }
+
+    /** Cards, Compact or Magazine, and (on Today) whether favourites come first. */
+    private fun chooseStyle(anchor: View) {
+        val menu = androidx.appcompat.widget.PopupMenu(activity, anchor)
+        val styles = listOf("cards" to "Cards", "compact" to "Compact", "magazine" to "Magazine")
+        styles.forEachIndexed { i, (key, label) -> menu.menu.add(1, i, i, label).isChecked = key == style }
+        menu.menu.setGroupCheckable(1, true, true)
+        if (mode == Mode.TODAY) menu.menu.add(2, 10, 10, "Favourites first").apply { isCheckable = true; isChecked = prefs.favouritesFirst }
+        menu.setOnMenuItemClickListener { item ->
+            if (item.itemId == 10) prefs.favouritesFirst = !prefs.favouritesFirst
+            else { prefs.listStyle = styles[item.itemId].first; style = prefs.listStyle }
+            loadedWith = listSettings()
+            heroId = null
+            build()
+            list.scrollToPosition(0)
+            true
+        }
+        menu.show()
+    }
+
+    private fun bindFavourites(v: View) {
+        val row = v.findViewById<android.widget.LinearLayout>(R.id.favRow)
+        row.removeAllViews()
+        val inf = LayoutInflater.from(activity)
+        for (f in pinned) {
+            val cell = inf.inflate(R.layout.item_favourite, row, false)
+            cell.findViewById<SiteIconView>(R.id.favIcon).set(f.title, f.iconUrl, dim = f.unread == 0)
+            cell.findViewById<TextView>(R.id.favName).text = f.title
+            cell.findViewById<TextView>(R.id.favCount).apply {
+                visibility = if (f.unread > 0) View.VISIBLE else View.INVISIBLE
+                text = if (f.unread > 99) "99+" else f.unread.toString()
+            }
+            cell.contentDescription = "${f.title}, ${f.unread} unread"
+            cell.setOnClickListener { FeedActivity.open(activity, f.id) }
+            cell.setOnLongClickListener { host.openFeedMenu(f); true }
+            Motion.press(cell)
+            row.addView(cell)
+        }
+        // "Pin": choose favourites
+        val add = inf.inflate(R.layout.item_favourite, row, false)
+        add.findViewById<TextView>(R.id.favName).text = "Pin"
+        add.findViewById<TextView>(R.id.favCount).visibility = View.INVISIBLE
+        val icon = add.findViewById<SiteIconView>(R.id.favIcon)
+        icon.visibility = View.INVISIBLE
+        (icon.parent as ViewGroup).addView(ImageView(activity).apply {
+            setImageResource(R.drawable.ic_plus)
+            imageTintList = android.content.res.ColorStateList.valueOf(activity.attrColor("colorOnSurfaceVariant"))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = activity.dp(17).toFloat()
+                setStroke(activity.dp(1), activity.attrColor("colorOutline"))
+            }
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = android.widget.FrameLayout.LayoutParams(activity.dp(56), activity.dp(56), android.view.Gravity.BOTTOM or android.view.Gravity.START)
+        })
+        add.contentDescription = "Choose favourite feeds"
+        add.setOnClickListener { FeedMenu.pickFavourites(activity) { reload() } }
+        Motion.press(add)
+        row.addView(add)
     }
 
     private fun bindHero(v: View, s: Story) {
@@ -422,7 +542,7 @@ class StoryList(
         save.setImageResource(if (s.saved) R.drawable.ic_saved_filled else R.drawable.ic_saved)
         save.contentDescription = if (s.saved) "Saved. Tap to remove from Saved" else "Save for later"
         save.setOnClickListener { setSaved(s, !s.saved) }
-        v.setOnClickListener { open(s) }
+        v.setOnClickListener { open(s, v) }
     }
 
     private fun bindSection(v: View, row: Row.Section) {
@@ -436,23 +556,47 @@ class StoryList(
     private val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     private fun bindStory(v: View, s: Story) {
-        v.findViewById<View>(R.id.storyDot).visibility = if (s.read) View.GONE else View.VISIBLE
-        v.findViewById<TextView>(R.id.storySource).text =
-            if (mode == Mode.FEED) listOfNotNull(shortAge(s.published), s.author).joinToString(" · ") else "${s.feedTitle} · ${shortAge(s.published)}"
+        val dimmed = s.id in muted
+        v.findViewById<View>(R.id.storyDot).visibility = if (s.read) (if (style == "compact") View.INVISIBLE else View.GONE) else View.VISIBLE
+        v.findViewById<SiteIconView>(R.id.storyIcon)?.let { icon ->
+            icon.visibility = if (mode == Mode.FEED && style == "cards") View.GONE else View.VISIBLE
+            icon.set(s.feedTitle, s.feedIcon, dim = s.read && style == "compact")
+        }
+        val source = if (mode == Mode.FEED) listOfNotNull(shortAge(s.published), s.author).joinToString(" · ") else "${s.feedTitle} · ${shortAge(s.published)}"
+        v.findViewById<TextView>(R.id.storySource).text = if (dimmed) "$source · Muted" else source
         val title = v.findViewById<TextView>(R.id.storyTitle)
         title.text = s.title
         title.typeface = if (s.read) Typeface.DEFAULT else medium
         title.setTextColor(activity.attrColor(if (s.read) "colorOnSurfaceVariant" else "colorOnSurface"))
         val box = v.findViewById<View>(R.id.storyPictureBox)
         val pic = v.findViewById<ImageView>(R.id.storyPicture)
-        if (s.imageUrl != null && prefs.picturesAllowed()) {
-            box.visibility = View.VISIBLE
-            pic.alpha = if (s.read) 0.75f else 1f
-            pic.load(s.imageUrl) { listener(onError = { _, _ -> box.visibility = View.GONE }) }
-        } else box.visibility = View.GONE
-        v.findViewById<View>(R.id.storyVideo).visibility = if (s.videoUrl != null) View.VISIBLE else View.GONE
-        v.contentDescription = (if (s.read) "" else "Unread. ") + "${s.title}. ${s.feedTitle}, ${shortAge(s.published)}"
-        v.setOnClickListener { open(s) }
+        if (box != null && pic != null) {
+            if (s.imageUrl != null && prefs.picturesAllowed()) {
+                box.visibility = View.VISIBLE
+                pic.alpha = if (s.read) 0.75f else 1f
+                pic.load(s.imageUrl) { listener(onError = { _, _ -> box.visibility = View.GONE }) }
+            } else box.visibility = View.GONE
+            v.findViewById<View>(R.id.storyVideo)?.visibility = if (s.videoUrl != null) View.VISIBLE else View.GONE
+        }
+        v.findViewById<TextView>(R.id.storySnippet)?.let { snip ->
+            // Magazine cards without a picture show a line or two of the story instead
+            val text = if (box?.visibility == View.VISIBLE) null else plainText(s.summary)?.take(220)
+            snip.visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+            snip.text = text
+        }
+        v.alpha = if (dimmed) 0.45f else 1f
+        val target = v.findViewById<View>(R.id.magCard) ?: v
+        target.contentDescription = (if (s.read) "" else "Unread. ") + (if (dimmed) "Muted. " else "") + "${s.title}. ${s.feedTitle}, ${shortAge(s.published)}"
+        target.setOnClickListener { open(s, target) }
+        // A swiped row springs back into place with a little overshoot
+        val n = nudge
+        if (n != null && n.first == s.id) {
+            nudge = null
+            if (Motion.on()) {
+                v.translationX = n.second * v.dp(56).toFloat()
+                v.post { Motion.spring(v, androidx.dynamicanimation.animation.DynamicAnimation.TRANSLATION_X, 0f, 0.42f, 420f) }
+            }
+        } else if (v.translationX != 0f && nudge == null) v.translationX = 0f
     }
 
     private fun bindEmpty(v: View) {
@@ -498,7 +642,7 @@ class StoryList(
                 val child = parent.getChildAt(i)
                 val pos = parent.getChildAdapterPosition(child)
                 if (pos <= 0 || pos >= rows.size) continue
-                if (rows[pos] is Row.Item && rows[pos - 1] is Row.Item) {
+                if (style != "magazine" && rows[pos] is Row.Item && rows[pos - 1] is Row.Item) {
                     val y = child.top + child.translationY
                     c.drawRect(child.left.toFloat(), y, child.right.toFloat(), y + 1.5f, paint)
                 }
@@ -533,6 +677,7 @@ class StoryList(
         override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
             val pos = vh.bindingAdapterPosition
             val story = (rows.getOrNull(pos) as? Row.Item)?.story ?: return
+            nudge = story.id to (if (direction == ItemTouchHelper.RIGHT) 1 else -1)
             adapter.notifyItemChanged(pos)   // springs the row back into place
             when (action(direction)) {
                 "read" -> setRead(story, !story.read, fromSwipe = true)
@@ -575,4 +720,14 @@ class StoryList(
     }
 
     private data class Quad(val a: Int, val b: Int, val c: String, val d: Int)
+}
+
+/** The words a mute word is checked against: the title and the start of the story. */
+fun muteText(s: Story): String = s.title + " " + (plainText(s.summary)?.take(600) ?: "")
+
+/** Text without markup, roughly, for snippets and matching. */
+fun plainText(html: String?): String? {
+    if (html.isNullOrBlank()) return null
+    return html.replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"")
+        .replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace(Regex("\\s+"), " ").trim().ifBlank { null }
 }

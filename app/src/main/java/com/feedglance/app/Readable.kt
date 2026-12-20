@@ -13,11 +13,12 @@ object Readable {
     /** A picture in an article, for the full-screen viewer. */
     data class Picture(val url: String, val caption: String?)
 
-    class Page(val html: String, val pictures: List<Picture>)
+    /** The page, its pictures (for the viewer) and its text in reading order (for Listen). */
+    class Page(val html: String, val pictures: List<Picture>, val speech: List<String>)
 
     /** Colours for the page, from the app's theme, as #RRGGBB. */
     class Colours(val text: String, val muted: String, val background: String, val accent: String, val card: String,
-                  val quote: String, val onQuote: String, val divider: String)
+                  val quote: String, val onQuote: String, val divider: String, val highlight: String = "#A0F2E7")
 
     // ---------------- Full article from the web page ----------------
 
@@ -69,7 +70,8 @@ object Readable {
     private val youtubeId = Regex("(?:youtube(?:-nocookie)?\\.com/(?:embed/|watch\\?v=|shorts/|v/)|youtu\\.be/)([A-Za-z0-9_-]{11})")
     private val vimeoId = Regex("(?:player\\.)?vimeo\\.com/(?:video/)?(\\d+)")
 
-    fun build(story: Story, body: String?, picturesOn: Boolean, videosInline: Boolean, autoplay: Boolean, serif: Boolean, c: Colours): Page {
+    fun build(story: Story, body: String?, picturesOn: Boolean, videosInline: Boolean, autoplay: Boolean, serif: Boolean, c: Colours,
+              lineHeight: Double = 1.65, margin: Int = 20): Page {
         val base = story.url ?: "https://example.com/"
         val prepared = Jsoup.parseBodyFragment(body ?: "", base)
         // Lazy-loading pictures keep their real address elsewhere
@@ -143,6 +145,17 @@ object Readable {
             else el.replaceWith(Element("button").addClass("imgoff").attr("data-src", src).attr("data-i", i.toString()).text("Tap to load picture"))
         }
 
+        // Blocks of text in reading order, for Listen; each is marked so it can be highlighted while it's read
+        val speech = mutableListOf(story.title)
+        val blockTags = setOf("p", "h2", "h3", "h4", "li", "blockquote", "figcaption", "pre")
+        for (el in root.select("p, h2, h3, h4, li, blockquote, figcaption, pre")) {
+            if (el.parents().any { it.tagName() in blockTags }) continue
+            val text = el.text().trim()
+            if (text.length < 2) continue
+            el.attr("data-tts", speech.size.toString())
+            speech += text
+        }
+
         val date = if (story.published > 0) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(story.published)) else ""
         val words = root.text().split(Regex("\\s+")).size
         val minutes = maxOf(1, words / 230)
@@ -153,7 +166,10 @@ object Readable {
 <style>
 :root { color-scheme: light dark; }
 html, body { margin: 0; padding: 0; background: ${c.background}; color: ${c.text}; }
-body { padding: 8px 20px 140px; font-family: $font; font-size: 17px; line-height: 1.65; overflow-wrap: break-word; }
+body { padding: 8px ${margin}px 140px; font-family: $font; font-size: 17px; line-height: $lineHeight; overflow-wrap: break-word; animation: arrive .35s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { body { animation: none; } }
+.speaking { background: ${c.highlight}; border-radius: 8px; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background .2s; }
 .src { font-family: Roboto, sans-serif; font-size: 14px; font-weight: 500; color: ${c.text}; margin: 6px 0 2px; }
 .meta { font-family: Roboto, sans-serif; font-size: 13px; color: ${c.muted}; }
 h1.title { font-family: Roboto, sans-serif; font-size: 28px; line-height: 1.22; font-weight: 500; margin: 14px 0 16px; }
@@ -182,28 +198,38 @@ video, audio { width: 100%; border-radius: 20px; margin: 12px 0; background: #00
 </style></head><body>
 <div class="src">${esc(story.feedTitle)}</div>
 <div class="meta">${esc(meta)}</div>
-<h1 class="title">${esc(story.title)}</h1>
+<h1 class="title" data-tts="0">${esc(story.title)}</h1>
 ${root.html()}
 <script>
+var VIDEOS_INLINE = ${if (videosInline) "true" else "false"};
 document.addEventListener('click', function (e) {
   var t = e.target;
   var img = t.closest('img[data-i]');
-  if (img && !img.closest('a')) { e.preventDefault(); FG.openPicture(parseInt(img.dataset.i, 10)); return; }
+  if (img && !img.closest('a')) {
+    e.preventDefault();
+    var r = img.getBoundingClientRect();
+    location.href = 'feedglance://picture/' + img.dataset.i + '?x=' + Math.round(r.left) + '&y=' + Math.round(r.top) + '&w=' + Math.round(r.width) + '&h=' + Math.round(r.height);
+    return;
+  }
   var off = t.closest('.imgoff');
   if (off) { e.preventDefault(); var n = document.createElement('img'); n.src = off.dataset.src; n.dataset.i = off.dataset.i; off.replaceWith(n); return; }
   var v = t.closest('.video');
-  if (v) { e.preventDefault(); if (v.dataset.playing) return; if (FG.videosInline()) play(v, false); else FG.openLink(v.dataset.watch); return; }
-  var a = t.closest('a[href]');
-  if (a) { e.preventDefault(); FG.openLink(a.href); }
+  if (v) { e.preventDefault(); if (v.dataset.playing) return; if (VIDEOS_INLINE) play(v, false); else location.href = v.dataset.watch; return; }
 });
 function play(v, muted) {
   v.dataset.playing = '1';
   v.innerHTML = '<iframe src="' + v.dataset.embed + (muted ? '&mute=1' : '') + '" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
 }
+function speaking(i) {
+  document.querySelectorAll('.speaking').forEach(function (el) { el.classList.remove('speaking'); });
+  if (i < 0) return;
+  var el = document.querySelector('[data-tts="' + i + '"]');
+  if (el) { el.classList.add('speaking'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+}
 ${if (autoplay && videosInline) "var first = document.querySelector('.video'); if (first) play(first, true);" else ""}
 </script>
 </body></html>"""
-        return Page(html, pictures)
+        return Page(html, pictures, speech)
     }
 
     private fun videoBlock(youtube: String?, vimeo: String?, picturesOn: Boolean): Element {

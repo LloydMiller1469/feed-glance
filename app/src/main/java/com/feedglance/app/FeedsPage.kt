@@ -137,11 +137,7 @@ class FeedsPage(private val activity: MainActivity, root: View, private val host
     }
 
     private fun bindFeed(v: View, f: Feed) {
-        val badge = v.findViewById<TextView>(R.id.feedBadge)
-        val (bg, fg) = badgeColours(activity, f.title)
-        badge.text = initial(f.title)
-        badge.backgroundTintList = ColorStateList.valueOf(if (f.unread == 0) activity.attrColor("colorSurfaceContainerHighest") else bg)
-        badge.setTextColor(if (f.unread == 0) activity.attrColor("colorOnSurfaceVariant") else fg)
+        v.findViewById<SiteIconView>(R.id.feedBadge).set(f.title, f.iconUrl, dim = f.unread == 0)
         v.findViewById<TextView>(R.id.feedTitle).text = f.title
         val sub = v.findViewById<TextView>(R.id.feedSub)
         sub.text = when {

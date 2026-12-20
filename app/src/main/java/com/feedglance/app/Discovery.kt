@@ -158,6 +158,7 @@ object Discovery {
         val id = db.addFeed(feedUrl, title, parsed.siteUrl ?: s.siteUrl, folder)
         db.insertStories(id, parsed.stories.take(100), firstFetch = true)
         db.recordFetch(id, res.etag, res.lastModified, null, parsed.siteUrl)
+        try { db.feed(id)?.let { f -> db.setIcon(id, Icons.find(f)) } } catch (e: Exception) {}
         id
     }
 
