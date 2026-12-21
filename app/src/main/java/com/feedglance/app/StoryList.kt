@@ -62,6 +62,8 @@ class StoryList(
         class Section(val label: String, val markAll: Boolean) : Row()
         class Item(val story: Story) : Row()
         object Empty : Row()
+        /** The bottom of the list: "That's everything", with Mark all read. */
+        object End : Row()
     }
 
     private val db = Db.get(activity)
@@ -82,6 +84,8 @@ class StoryList(
     private var heroId: Long? = null
     /** Stories already marked read by scrolling past them, so each is only marked once. */
     private val scrolledPast = HashSet<Long>()
+    /** Whether you've scrolled down since the list loaded (reaching the bottom only counts then). */
+    private var scrolledDown = false
     /** Favourite feeds, for the row at the top of Today. */
     private var pinned: List<Feed> = emptyList()
     /** Stories that mention a mute word, shown dimmed (when they aren't hidden altogether). */
@@ -151,7 +155,11 @@ class StoryList(
         if (mode == Mode.SAVED) swipe.isEnabled = false
         ItemTouchHelper(SwipeActions()).attachToRecyclerView(list)
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { if (dy > 0) markScrolledPast() }
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { if (dy > 0) { scrolledDown = true; markScrolledPast() } }
+            // The last few stories can never scroll off the top, so reaching the bottom counts for them
+            override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
+                if (state == RecyclerView.SCROLL_STATE_IDLE && scrolledDown && !rv.canScrollVertically(1)) markRestAtBottom()
+            }
         })
         activity.lifecycleScope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -189,6 +197,7 @@ class StoryList(
             }
             loaded = true
             scrolledPast.clear()
+            scrolledDown = false
             heroId = null
             build()
         }
@@ -263,6 +272,7 @@ class StoryList(
                 }
             }
         }
+        if (stories.isNotEmpty() && mode != Mode.SAVED && filter != Filter.SAVED) out += Row.End
         rows = out
         adapter.notifyDataSetChanged()
         swipe.isRefreshing = false
@@ -375,6 +385,43 @@ class StoryList(
         list.post { adapter.notifyItemChanged(0) }
     }
 
+    /** At the bottom, with "mark read as you scroll" on: the stories still on screen count as read too. */
+    private fun markRestAtBottom() {
+        if (!prefs.readOnScroll || filter == Filter.SAVED || mode == Mode.SAVED) return
+        val rest = rows.mapNotNull { when (it) { is Row.Item -> it.story; is Row.Hero -> it.story; else -> null } }
+            .filter { !it.read && scrolledPast.add(it.id) }
+        if (rest.isEmpty()) return
+        rest.forEach { it.read = true }
+        val ids = rest.map { it.id }
+        activity.lifecycleScope.launch(Dispatchers.IO) { db.setRead(ids, true) }
+        counts = counts.copy(unread = (counts.unread - rest.size).coerceAtLeast(0))
+        list.post { rest.forEach { st -> positionOf(st).let { if (it >= 0) adapter.notifyItemChanged(it) } }; adapter.notifyItemChanged(0); adapter.notifyItemChanged(rows.size - 1) }
+        snackbar(if (rest.size == 1) "Last story marked read" else "Last ${rest.size} stories marked read") {
+            activity.lifecycleScope.launch {
+                withContext(Dispatchers.IO) { db.setRead(ids, false) }
+                rest.forEach { it.read = false; scrolledPast.remove(it.id) }
+                scrolledDown = false
+                counts = counts.copy(unread = counts.unread + rest.size)
+                rest.forEach { st -> positionOf(st).let { if (it >= 0) adapter.notifyItemChanged(it) } }
+                adapter.notifyItemChanged(0); adapter.notifyItemChanged(rows.size - 1)
+            }
+        }
+    }
+
+    private fun bindEnd(v: View) {
+        val unread = stories.count { !it.read }
+        v.findViewById<TextView>(R.id.endTitle).text = if (unread == 0) "You're all caught up" else "That's everything"
+        v.findViewById<TextView>(R.id.endText).text = when {
+            unread == 0 -> "New stories will show up here."
+            unread == 1 -> "1 story here is still unread."
+            else -> "$unread stories here are still unread."
+        }
+        v.findViewById<View>(R.id.endMarkAll).apply {
+            visibility = if (unread > 0) View.VISIBLE else View.GONE
+            setOnClickListener { markAllRead() }
+        }
+    }
+
     private fun snackbar(text: String, undo: (() -> Unit)?) {
         val bar = Snackbar.make(list, text, if (undo != null) 5000 else Snackbar.LENGTH_SHORT)
         host.snackbarAnchor()?.let { bar.anchorView = it }
@@ -424,7 +471,7 @@ class StoryList(
     private inner class Adapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount() = rows.size
         override fun getItemViewType(position: Int) = when (rows[position]) {
-            is Row.Header -> 0; is Row.Hero -> 1; is Row.Section -> 2; is Row.Empty -> 4; is Row.Favourites -> 7
+            is Row.Header -> 0; is Row.Hero -> 1; is Row.Section -> 2; is Row.Empty -> 4; is Row.Favourites -> 7; is Row.End -> 8
             is Row.Item -> when (style) { "compact" -> 5; "magazine" -> 6; else -> 3 }
         }
 
@@ -433,7 +480,7 @@ class StoryList(
             val layout = when (viewType) {
                 0 -> R.layout.item_header; 1 -> R.layout.item_hero; 2 -> R.layout.item_section
                 3 -> R.layout.item_story; 5 -> R.layout.item_compact; 6 -> R.layout.item_magazine
-                7 -> R.layout.item_favourites; else -> R.layout.item_empty
+                7 -> R.layout.item_favourites; 8 -> R.layout.item_end; else -> R.layout.item_empty
             }
             val v = inf.inflate(layout, parent, false)
             if (viewType == 1) Motion.press(v)
@@ -449,6 +496,7 @@ class StoryList(
                 is Row.Section -> bindSection(v, row)
                 is Row.Item -> bindStory(v, row.story)
                 is Row.Empty -> bindEmpty(v)
+                is Row.End -> bindEnd(v)
                 is Row.Favourites -> bindFavourites(v)
             }
         }

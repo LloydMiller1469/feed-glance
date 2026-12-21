@@ -60,6 +60,7 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
             prefs.muteDim = intent.getBooleanExtra("muteDim", false)
             prefs.favouritesFirst = true
             prefs.oldestFirst = intent.getBooleanExtra("oldest", false)
+            prefs.readOnScroll = intent.getBooleanExtra("readOnScroll", false)
             prefs.alertWords = listOfNotNull(intent.getStringExtra("alertWord"))
         }
         setContentView(R.layout.activity_main)
