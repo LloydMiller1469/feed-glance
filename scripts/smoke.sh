@@ -64,7 +64,7 @@ tapText() {
 
 # Like tapText, scrolling down the list up to four times to find it
 tapScroll() {
-  for i in 1 2 3 4 5; do
+  for i in $(seq 1 ${2:-5}); do
     XY=$(find_xy "$1")
     if [ -n "$XY" ]; then adb shell input tap $XY; return 0; fi
     adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 4 / 10)) 300; sleep 1
@@ -126,7 +126,7 @@ fi
 
 # 4. One feed, and its menu
 start --es open feeds
-tapText "Open Web Weekly" && sleep 3 && { crashed "feed" && FAIL=1; shot Feed; }
+tapScroll "Open Web Weekly" && sleep 3 && { crashed "feed" && FAIL=1; shot Feed; }
 tapText "More for this feed" && sleep 2 && { crashed "feed menu" && FAIL=1; shot FeedMenu; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
@@ -278,7 +278,7 @@ if tapText "Small websites are having a moment again"; then
   sleep 4; shot ArticleAlsoIn
   up; up; up; sleep 1
   adb shell input keyevent KEYCODE_BACK; sleep 2
-  tapText "Small websites are having a moment again" && sleep 5 && { crashed "picked up" && FAIL=1; shot PickedUp; }
+  tapText "Small websites are having a moment again" && sleep 2 && { crashed "picked up" && FAIL=1; shot PickedUp; }
   adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 10 / 100)) $((H / 2)) 120; sleep 4
   crashed "swipe to next" && FAIL=1
   shot SwipedNext
@@ -294,20 +294,20 @@ if tapText "Fix"; then
   shot FixResult
   adb shell input keyevent KEYCODE_BACK; sleep 1
 fi
-start --es alertWord tomato --es open notifications
+start --es alertWord balcony --es open notifications
 sleep 2; up; up; sleep 1
 shot AlertWords
-start --es alertWord tomato --es open digest
+start --es alertWord balcony --es open digest
 sleep 3
 adb shell cmd statusbar expand-notifications; sleep 3
 shot KeywordAlert
 adb shell cmd statusbar collapse; sleep 1
 start --es open settings
-if tapScroll "Back up"; then
+if tapScroll "Back up" 12; then
   sleep 4; shot BackupPicker
   tapText "SAVE" || tapText "Save"; sleep 4
   crashed "backup" && FAIL=1
-  if tapScroll "Restore a backup"; then
+  if tapScroll "Restore a backup" 12; then
     sleep 4
     tapScroll "~Feed Glance backup" && sleep 4
     crashed "restore" && FAIL=1

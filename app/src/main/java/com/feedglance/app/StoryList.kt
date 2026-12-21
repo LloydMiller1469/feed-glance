@@ -460,7 +460,8 @@ class StoryList(
         val action = v.findViewById<ImageButton>(R.id.headAction)
         val action2 = v.findViewById<ImageButton>(R.id.headAction2)
         val chips = v.findViewById<ChipGroup>(R.id.headChips)
-        v.findViewById<TextView>(R.id.headSentence).text = sentence()
+        // The sort order shows in the sentence, which keeps the button short
+        v.findViewById<TextView>(R.id.headSentence).text = if (oldestFirst()) android.text.SpannableStringBuilder(sentence()).append(" Oldest first.") else sentence()
         when (mode) {
             Mode.TODAY -> {
                 title.text = "Today"
@@ -512,8 +513,7 @@ class StoryList(
         }
         val styleButton = v.findViewById<MaterialButton>(R.id.headStyle)
         styleButton.visibility = View.VISIBLE
-        styleButton.text = when (style) { "compact" -> "Compact"; "magazine" -> "Magazine"; else -> "Cards" } +
-            if (oldestFirst()) " · Oldest" else ""
+        styleButton.text = when (style) { "compact" -> "Compact"; "magazine" -> "Magazine"; else -> "Cards" }
         styleButton.contentDescription = "List style: ${styleButton.text}"
         styleButton.setOnClickListener { chooseStyle(it) }
     }
