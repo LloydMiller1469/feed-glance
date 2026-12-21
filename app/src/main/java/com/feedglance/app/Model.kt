@@ -22,6 +22,8 @@ data class Feed(
     val alert: Boolean = false,
     /** Its id at the sync service, when sync is on. */
     val remoteId: String? = null,
+    val sortOrder: Int = -1,
+    val errorSince: Long = 0,
 )
 
 /** One story (an item or entry in a feed). */
@@ -52,6 +54,9 @@ data class Story(
     val remoteId: String? = null,
     /** For search results: a little text around the match. */
     val snippet: String? = null,
+    var readPos: Int = 0,
+    var alsoIn: List<String> = emptyList(),
+    var feedUrl: String? = null,
 )
 
 /** A story as it comes out of a feed, before it has an id. */

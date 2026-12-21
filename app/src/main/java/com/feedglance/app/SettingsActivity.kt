@@ -24,6 +24,8 @@ class SettingsActivity : AppCompatActivity() {
     private val db by lazy { Db.get(this) }
 
     private val importer = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importFeeds(uri) }
+    private val backupWriter = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) backUp(uri) }
+    private val backupReader = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) restore(uri) }
     private val exporter = registerForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri -> if (uri != null) exportFeeds(uri) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -131,6 +133,10 @@ class SettingsActivity : AppCompatActivity() {
         ui.section("Your feeds")
         ui.row(R.drawable.ic_sync, "Sync", Sync.account(this)?.let { a -> "With " + (Sync.services.firstOrNull { it.first == a.service }?.second ?: a.service) }
             ?: "FreshRSS, Miniflux or Feedbin") { SyncActivity.open(this) }
+        ui.row(R.drawable.ic_download, "Back up", "Your feeds and saved stories, in one file") {
+            backupWriter.launch("Feed Glance backup " + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".json")
+        }
+        ui.row(R.drawable.ic_upload, "Restore a backup", "On a new phone, or after starting over") { backupReader.launch(arrayOf("application/json", "application/octet-stream", "*/*")) }
         ui.row(R.drawable.ic_upload, "Import feeds", "From another reader (an OPML file)") { importer.launch(arrayOf("*/*")) }
         ui.row(R.drawable.ic_download, "Export feeds", "Save your list as an OPML file") { exporter.launch("Feed Glance feeds.opml") }
 
@@ -186,6 +192,27 @@ class SettingsActivity : AppCompatActivity() {
             .setSingleChoiceItems(options.toTypedArray(), selected) { d, which -> done(which); d.dismiss() }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun backUp(uri: Uri) {
+        lifecycleScope.launch {
+            val problem = withContext(Dispatchers.IO) { try { Backup.write(this@SettingsActivity, uri); null } catch (e: Exception) { e.message } }
+            Toast.makeText(this@SettingsActivity, problem ?: "Backed up your feeds and saved stories", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun restore(uri: Uri) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { try { Backup.read(this@SettingsActivity, uri) } catch (e: Exception) { e } }
+            val message = when (result) {
+                is Backup.Restored -> "Restored " + (if (result.feeds == 1) "1 feed" else "${result.feeds} feeds") + " and " +
+                    (if (result.saved == 1) "1 saved story" else "${result.saved} saved stories")
+                is Exception -> result.message ?: "Couldn't restore that file"
+                else -> ""
+            }
+            Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_LONG).show()
+            if (result is Backup.Restored && result.feeds > 0) Refresher.refresh(this@SettingsActivity)
+        }
     }
 
     private fun importFeeds(uri: Uri) {

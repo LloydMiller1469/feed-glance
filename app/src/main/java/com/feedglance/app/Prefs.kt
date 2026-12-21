@@ -73,15 +73,25 @@ class Prefs(context: Context) {
     var muteDim: Boolean get() = bool("muteDim", false); set(v) = setBool("muteDim", v)
 
     /** Checks text against the mute words; returns the first word it mentions, or null. Built once per list. */
-    fun muteMatcher(): (String) -> String? {
-        val words = muteWords
+    fun muteMatcher(): (String) -> String? = wordMatcher(muteWords, muteWholeWords)
+
+    /** Words that send an alert when any feed mentions them. */
+    var alertWords: List<String>
+        get() = str("alertWords", "").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) = setStr("alertWords", v.joinToString("\n"))
+
+    fun alertMatcher(): (String) -> String? = wordMatcher(alertWords, true)
+
+    private fun wordMatcher(words: List<String>, whole: Boolean): (String) -> String? {
         if (words.isEmpty()) return { null }
-        val whole = muteWholeWords
         val patterns = words.map { w ->
             w to if (whole) Regex("(?i)(?<![\\p{L}\\p{N}])" + Regex.escape(w) + "(?![\\p{L}\\p{N}])") else null
         }
         return { text -> patterns.firstOrNull { (w, re) -> re?.containsMatchIn(text) ?: text.contains(w, ignoreCase = true) }?.first }
     }
+
+    /** Today and Saved: oldest stories at the top instead of newest. Feeds can choose their own. */
+    var oldestFirst: Boolean get() = bool("oldestFirst", false); set(v) = setBool("oldestFirst", v)
 
     // Notifications
     var digestOn: Boolean get() = bool("digestOn", false); set(v) = setBool("digestOn", v)

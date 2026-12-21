@@ -48,6 +48,7 @@ class ArticleActivity : AppCompatActivity(), ReaderPane.Host {
     override fun closeReader() = finish()
 
     override fun onStop() {
+        pane.savePosition()
         super.onStop()
         Widgets.update(this)
     }

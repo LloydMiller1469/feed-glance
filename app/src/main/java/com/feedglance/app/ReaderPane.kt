@@ -79,6 +79,20 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
     private var customView: View? = null
     private var customCallback: WebChromeClient.CustomViewCallback? = null
     private var barShown = false
+    /** How far through the story you are, 0 to 1000, kept for when you come back. */
+    private var scrolledTo = 0
+    private var restoreFor = -1L
+    private val swipe = android.view.GestureDetector(activity, object : android.view.GestureDetector.SimpleOnGestureListener() {
+        override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
+            if (e1 == null) return false
+            val dx = e2.x - e1.x; val dy = e2.y - e1.y
+            if (kotlin.math.abs(dx) < activity.dp(80) || kotlin.math.abs(dx) < kotlin.math.abs(dy) * 2 || kotlin.math.abs(vx) < 800) return false
+            val dir = if (dx < 0) 1 else -1
+            if (web.canScrollHorizontally(dir)) return false
+            slide(dir)
+            return true
+        }
+    })
     /** Called whenever a new story is on screen (Listen and the podcast player use it). */
     var onStoryShown: ((Story) -> Unit)? = null
 
@@ -118,6 +132,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
                 return Offline.response(activity, request)
             }
             // If the page's renderer stops (low memory, a bad page), start again instead of closing the app
+            override fun onPageFinished(view: WebView, url: String?) { restorePosition() }
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
@@ -143,6 +158,8 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
             override fun onHideCustomView() { leaveFullscreen() }
         }
         web.setOnScrollChangeListener { _, _, y, _, _ -> onScrolled(y) }
+        // Swipe sideways for the next or previous story
+        web.setOnTouchListener { _, e -> swipe.onTouchEvent(e); false }
         applyPalette()
     }
 
@@ -176,6 +193,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
     }
 
     fun load(id: Long, markRead: Boolean = true) {
+        savePosition()
         fetchJob?.cancel()
         loading.visibility = View.GONE
         activity.lifecycleScope.launch {
@@ -185,6 +203,8 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
                 withContext(Dispatchers.IO) { db.setRead(listOf(s.id), true) }
             }
             story = s
+            scrolledTo = s.readPos
+            restoreFor = s.id
             activity.intent.putExtra("id", s.id)
             barTitle.text = s.title
             barTitle.alpha = 0f
@@ -256,8 +276,56 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
     private fun onScrolled(y: Int) {
         val total = web.contentHeight * activity.resources.displayMetrics.density - web.height
         progress.progress = if (total > 0) y / total else 1f
+        if (restoreFor == -1L) scrolledTo = (progress.progress * 1000).toInt().coerceIn(0, 1000)
         val target = if (y > activity.dp(160)) 1f else 0f
         if (barTitle.alpha != target) barTitle.animate().alpha(target).setDuration(150).start()
+    }
+
+    /** Back to where you'd got to in a long story, with a way to start from the top. */
+    private fun restorePosition() {
+        val s = story ?: return
+        if (restoreFor != s.id) return
+        val target = s.readPos
+        if (target !in 40..940) { restoreFor = -1; return }
+        web.postDelayed({
+            if (story?.id != s.id) return@postDelayed
+            val total = web.contentHeight * activity.resources.displayMetrics.density - web.height
+            if (total > 0) web.scrollTo(0, (total * target / 1000f).toInt())
+            restoreFor = -1
+            com.google.android.material.snackbar.Snackbar.make(root, "Picked up where you left off", com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                .setAnchorView(bar)
+                .setAction("Start over") { web.scrollTo(0, 0) }
+                .show()
+        }, 300)
+    }
+
+    /** Keeps how far you'd read; a story read to the end starts from the top next time. */
+    fun savePosition() {
+        val s = story ?: return
+        if (restoreFor == s.id) return
+        val pos = if (scrolledTo > 950) 0 else scrolledTo
+        if (pos == s.readPos) return
+        s.readPos = pos
+        val db = this.db
+        activity.lifecycleScope.launch(Dispatchers.IO) { db.setReadPos(s.id, pos) }
+    }
+
+    /** Slides the page away and brings in the next (or previous) story; at either end it just bounces. */
+    private fun slide(dir: Int) {
+        val target = position() + dir
+        val w = web.width.toFloat()
+        if (target < 0 || target >= ids.size) {
+            if (!Motion.on()) return
+            web.translationX = -dir * activity.dp(40).toFloat()
+            Motion.spring(web, DynamicAnimation.TRANSLATION_X, 0f, 0.4f, 500f)
+            return
+        }
+        if (!Motion.on()) { step(dir); return }
+        web.animate().translationX(-dir * w * 0.35f).alpha(0f).setDuration(140).withEndAction {
+            step(dir)
+            web.translationX = dir * w * 0.35f
+            web.animate().translationX(0f).alpha(1f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }.start()
     }
 
     private fun position() = ids.indexOf(story?.id ?: -1L)
@@ -482,6 +550,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
     }
 
     fun destroy() {
+        savePosition()
         fetchJob?.cancel()
         try { web.destroy() } catch (e: Exception) {}
     }

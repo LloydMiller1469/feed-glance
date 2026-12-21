@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 class FeedsPage(private val activity: MainActivity, root: View, private val host: StoryList.Host) {
     private sealed class Row {
         object Header : Row()
+        class Broken(val feeds: List<Feed>) : Row()
         class Folder(val name: String, val count: Int) : Row()
         class Item(val feed: Feed) : Row()
         object Empty : Row()
@@ -63,6 +64,9 @@ class FeedsPage(private val activity: MainActivity, root: View, private val host
 
     private fun build() {
         val out = mutableListOf<Row>(Row.Header)
+        // Feeds that haven't worked for three days
+        val broken = feeds.filter { it.errorSince > 0 && it.errorSince < System.currentTimeMillis() - 3 * Db.DAY }
+        if (broken.isNotEmpty() && query.isBlank()) out += Row.Broken(broken)
         val shown = if (query.isBlank()) feeds else feeds.filter { it.title.contains(query, true) || it.url.contains(query, true) }
         if (feeds.isEmpty()) out += Row.Empty
         // Folders first (A to Z), then feeds that aren't in a folder
@@ -85,11 +89,12 @@ class FeedsPage(private val activity: MainActivity, root: View, private val host
     private inner class Adapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount(): Int = rows.size
         override fun getItemViewType(position: Int) = when (rows[position]) {
-            is Row.Header -> 0; is Row.Folder -> 1; is Row.Item -> 2; is Row.Empty -> 3
+            is Row.Header -> 0; is Row.Folder -> 1; is Row.Item -> 2; is Row.Empty -> 3; is Row.Broken -> 4
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val layout = when (viewType) { 0 -> R.layout.item_feeds_header; 1 -> R.layout.item_folder; 2 -> R.layout.item_feed; else -> R.layout.item_empty }
+            val layout = when (viewType) { 0 -> R.layout.item_feeds_header; 1 -> R.layout.item_folder; 2 -> R.layout.item_feed
+                4 -> R.layout.item_broken; else -> R.layout.item_empty }
             val v = LayoutInflater.from(parent.context).inflate(layout, parent, false)
             if (viewType == 0) setUpHeader(v)
             return object : RecyclerView.ViewHolder(v) {}
@@ -104,6 +109,14 @@ class FeedsPage(private val activity: MainActivity, root: View, private val host
                     v.findViewById<TextView>(R.id.folderCount).text = if (row.count == 1) "1 feed" else "${row.count} feeds"
                 }
                 is Row.Item -> bindFeed(v, row.feed)
+                is Row.Broken -> {
+                    val n = row.feeds.size
+                    v.findViewById<TextView>(R.id.brokenTitle).text = if (n == 1) "${row.feeds[0].title} hasn't worked for a few days"
+                        else "$n feeds haven't worked for a few days"
+                    v.findViewById<TextView>(R.id.brokenText).text = (if (n == 1) "" else row.feeds.joinToString(", ") { it.title } + ". ") +
+                        "Sites sometimes move their feed. Feed Glance can look for the new address."
+                    v.findViewById<View>(R.id.brokenFix).setOnClickListener { FeedFixer.fix(activity, row.feeds) { reload() } }
+                }
                 is Row.Empty -> {
                     v.findViewById<TextView>(R.id.emptyTitle).text = "No feeds yet"
                     v.findViewById<TextView>(R.id.emptyText).text = "Find sites to follow in Discover, or bring your list from another reader (Settings, then Import feeds)."

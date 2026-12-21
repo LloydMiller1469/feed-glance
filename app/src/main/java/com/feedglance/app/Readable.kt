@@ -171,6 +171,7 @@ body { padding: 8px ${margin}px 240px; font-family: $font; font-size: 17px; line
 @media (prefers-reduced-motion: reduce) { body { animation: none; } }
 .speaking { background: ${c.highlight}; border-radius: 8px; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background .2s; }
 .src { font-family: Roboto, sans-serif; font-size: 14px; font-weight: 500; color: ${c.text}; margin: 6px 0 2px; }
+.also { font-weight: 400; color: ${c.muted}; }
 .meta { font-family: Roboto, sans-serif; font-size: 13px; color: ${c.muted}; }
 h1.title { font-family: Roboto, sans-serif; font-size: 28px; line-height: 1.22; font-weight: 500; margin: 14px 0 16px; }
 h1, h2, h3, h4 { font-family: Roboto, sans-serif; font-weight: 500; line-height: 1.3; }
@@ -196,7 +197,7 @@ video, audio { width: 100%; border-radius: 20px; margin: 12px 0; background: #00
 .imgoff { display: block; width: 100%; padding: 22px; margin: 12px 0; border: 1px dashed ${c.divider}; border-radius: 20px; background: ${c.card}; color: ${c.muted}; font: 500 14px Roboto, sans-serif; }
 .lead img { border-radius: 24px; }
 </style></head><body>
-<div class="src">${esc(story.feedTitle)}</div>
+<div class="src">${esc(story.feedTitle)}${if (story.alsoIn.isNotEmpty()) "<span class=\"also\"> · also in " + esc(story.alsoIn.joinToString(" and ")) + "</span>" else ""}</div>
 <div class="meta">${esc(meta)}</div>
 <h1 class="title" data-tts="0">${esc(story.title)}</h1>
 ${root.html()}

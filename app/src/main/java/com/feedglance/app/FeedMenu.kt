@@ -46,6 +46,9 @@ object FeedMenu {
             if (!feed.alert && !Notify.allowed(activity)) NotifySettingsActivity.open(activity)
             else activity.lifecycleScope.launch { withContext(Dispatchers.IO) { db.setAlert(feed.id, !feed.alert) }; changed(false) }
         }
+        if (feed.lastError != null) ui.row(R.drawable.ic_search, "Find its new address", "It isn't working: ${feed.lastError}", chevron = false) {
+            sheet.dismiss(); FeedFixer.fix(activity, listOf(feed)) { changed(false) }
+        }
         ui.row(R.drawable.ic_edit, "Rename", feed.title) {
             sheet.dismiss()
             ask(activity, "Rename feed", feed.title) { name ->

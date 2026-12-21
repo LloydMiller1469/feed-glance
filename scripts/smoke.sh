@@ -267,6 +267,54 @@ tapText "Small websites are having a moment again" && sleep 4 && { crashed "tabl
 tapText "Next" && sleep 3 && shot TabletNext
 adb shell wm size reset; adb shell wm density reset; sleep 3
 
+# 6f. Sort order, swiping between stories, picking up where you left off, duplicates, broken feeds,
+#     keyword alerts, backup and restore
+start --ez oldest true
+crashed "oldest first" && FAIL=1
+shot OldestFirst
+if tapText "~List style"; then sleep 1; shot SortMenu; adb shell input keyevent KEYCODE_BACK; sleep 1; fi
+start
+if tapText "Small websites are having a moment again"; then
+  sleep 4; shot ArticleAlsoIn
+  up; up; up; sleep 1
+  adb shell input keyevent KEYCODE_BACK; sleep 2
+  tapText "Small websites are having a moment again" && sleep 5 && { crashed "picked up" && FAIL=1; shot PickedUp; }
+  adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 10 / 100)) $((H / 2)) 120; sleep 4
+  crashed "swipe to next" && FAIL=1
+  shot SwipedNext
+  adb shell input swipe $((W * 10 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 120; sleep 4
+  shot SwipedBack
+fi
+start --es open feeds
+sleep 2
+shot BrokenFeeds
+if tapText "Fix"; then
+  for i in $(seq 1 20); do sleep 2; [ -n "$(find_xy 'Keep trying')$(find_xy 'Done')" ] && break; done
+  crashed "fixing a feed" && FAIL=1
+  shot FixResult
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+fi
+start --es alertWord tomato --es open notifications
+sleep 2; up; up; sleep 1
+shot AlertWords
+start --es alertWord tomato --es open digest
+sleep 3
+adb shell cmd statusbar expand-notifications; sleep 3
+shot KeywordAlert
+adb shell cmd statusbar collapse; sleep 1
+start --es open settings
+if tapScroll "Back up"; then
+  sleep 4; shot BackupPicker
+  tapText "SAVE" || tapText "Save"; sleep 4
+  crashed "backup" && FAIL=1
+  if tapScroll "Restore a backup"; then
+    sleep 4
+    tapScroll "~Feed Glance backup" && sleep 4
+    crashed "restore" && FAIL=1
+    shot Restored
+  fi
+fi
+
 # 7. Dark mode
 adb shell cmd uimode night yes; sleep 2
 start

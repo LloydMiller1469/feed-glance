@@ -141,11 +141,15 @@ object Notify {
     fun alertFor(context: Context, newIds: List<Long>) {
         if (newIds.isEmpty()) return
         val db = Db.get(context)
-        val alertFeeds = db.feeds().filter { it.alert }.map { it.id }.toSet()
-        if (alertFeeds.isEmpty()) return
         val prefs = Prefs(context)
-        val matcher = prefs.muteMatcher()
-        val stories = newIds.mapNotNull { db.story(it) }.filter { it.feedId in alertFeeds && !it.read && matcher(muteText(it)) == null }
+        val alertFeeds = db.feeds().filter { it.alert }.map { it.id }.toSet()
+        if (alertFeeds.isEmpty() && prefs.alertWords.isEmpty()) return
+        val muted = prefs.muteMatcher()
+        val words = prefs.alertMatcher()
+        // Stories from feeds you asked to hear about, and any story that mentions one of your alert words
+        val stories = newIds.mapNotNull { db.story(it) }.filter { s ->
+            !s.read && muted(muteText(s)) == null && (s.feedId in alertFeeds || words(muteText(s)) != null)
+        }
         if (stories.isEmpty()) return
         if (prefs.isQuietNow()) {
             prefs.waitingAlerts = prefs.waitingAlerts + stories.map { it.id }
@@ -168,6 +172,13 @@ object Notify {
         post(context, ids.mapNotNull { db.story(it) }.filter { !it.read })
     }
 
+    /** For the emulator test: an alert for a story that mentions an alert word. */
+    fun testKeywordAlert(context: Context) {
+        val words = Prefs(context).alertMatcher()
+        val s = Db.get(context).stories(Filter.UNREAD).firstOrNull { words(muteText(it)) != null } ?: return
+        post(context, listOf(s))
+    }
+
     /** For the emulator test: an alert for one story. */
     fun testAlert(context: Context) {
         val s = Db.get(context).stories(Filter.UNREAD).firstOrNull { it.feedPinned && it.imageUrl == null } ?: return
@@ -178,13 +189,15 @@ object Notify {
         if (!allowed(context) || stories.isEmpty()) return
         val nm = NotificationManagerCompat.from(context)
         // A handful at most; more than that becomes one summary
+        val words = Prefs(context).alertMatcher()
         for (s in stories.take(4)) {
             val id = 1000 + (s.id % 100_000).toInt()
             val text = plainText(s.summary ?: s.content)?.take(300)
+            val word = words(muteText(s))
             val n = NotificationCompat.Builder(context, ALERTS)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setColor(context.getColor(R.color.notification))
-                .setSubText(s.feedTitle)
+                .setSubText(if (word != null) "${s.feedTitle} · mentions “$word”" else s.feedTitle)
                 .setContentTitle(s.title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

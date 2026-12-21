@@ -51,7 +51,7 @@ class NotifySettingsActivity : PageActivity() {
 
     override fun build(ui: SettingsUi) {
         Notify.channels(this)
-        if ((prefs.digestOn || db.feeds().any { it.alert }) && !Notify.allowed(this)) {
+        if ((prefs.digestOn || prefs.alertWords.isNotEmpty() || db.feeds().any { it.alert }) && !Notify.allowed(this)) {
             ui.row(R.drawable.ic_bell, "Notifications are off for Feed Glance", "Tap to turn them on", danger = true) { withPermission { } }
         }
 
@@ -91,6 +91,10 @@ class NotifySettingsActivity : PageActivity() {
                 feedRow(f)
             }
         }
+
+        ui.section("Alert me about words")
+        ui.note("Hear straight away when any of your feeds mentions one of these.")
+        alertWords()
 
         ui.section("Quiet hours")
         ui.switch("Quiet hours", "${time(prefs.quietStart)} to ${time(prefs.quietEnd)} · Alerts wait until morning", prefs.quietOn) {
@@ -137,6 +141,44 @@ class NotifySettingsActivity : PageActivity() {
             row.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
         }
         return row
+    }
+
+    /** A box to add a word, and the words as chips you can remove. */
+    private fun alertWords() {
+        val field = com.google.android.material.textfield.TextInputEditText(this).apply {
+            hint = "Add a word or phrase"; isSingleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        }
+        val box = com.google.android.material.textfield.TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+            setBoxCornerRadii(dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat())
+            addView(field)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val add = MaterialButton(this).apply {
+            text = "Add"; insetTop = 0; insetBottom = 0
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(56)).apply { marginStart = dp(8) }
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+        row.addView(box); row.addView(add)
+        content.addView(row)
+        val addWord = {
+            val w = field.text?.toString()?.trim().orEmpty()
+            if (w.isNotEmpty()) withPermission {
+                if (prefs.alertWords.none { it.equals(w, true) }) prefs.alertWords = prefs.alertWords + w
+                rebuild()
+            }
+        }
+        add.setOnClickListener { addWord() }
+        field.setOnEditorActionListener { _, id, _ -> if (id == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { addWord(); true } else false }
+        val words = prefs.alertWords
+        if (words.isNotEmpty()) {
+            val chips = com.google.android.material.chip.ChipGroup(this).apply { setPadding(0, dp(4), 0, dp(8)) }
+            for (w in words) chips.addView(com.google.android.material.chip.Chip(this).apply {
+                text = w; isCloseIconVisible = true; closeIconContentDescription = "Stop alerts for $w"
+                setOnCloseIconClickListener { prefs.alertWords = prefs.alertWords.filter { it != w }; rebuild() }
+            })
+            content.addView(chips)
+        }
     }
 
     private fun feedRow(f: Feed) {

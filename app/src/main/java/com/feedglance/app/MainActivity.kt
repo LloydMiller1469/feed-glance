@@ -59,6 +59,8 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
             prefs.muteWords = listOfNotNull(intent.getStringExtra("mute"))
             prefs.muteDim = intent.getBooleanExtra("muteDim", false)
             prefs.favouritesFirst = true
+            prefs.oldestFirst = intent.getBooleanExtra("oldest", false)
+            prefs.alertWords = listOfNotNull(intent.getStringExtra("alertWord"))
         }
         setContentView(R.layout.activity_main)
         pages = findViewById(R.id.pages)
@@ -123,6 +125,7 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
                     Prefs(this@MainActivity).lastDigest = 0
                     Notify.postDigest(this@MainActivity)
                     Notify.testAlert(this@MainActivity)
+                    Notify.testKeywordAlert(this@MainActivity)
                 }
             }
         }
@@ -152,6 +155,7 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
     }
 
     override fun onStop() {
+        pane?.savePosition()
         super.onStop()
         Widgets.update(this)
     }

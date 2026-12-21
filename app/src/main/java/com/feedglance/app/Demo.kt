@@ -103,6 +103,12 @@ object Demo {
             if (s.title.startsWith("#40")) db.setRead(listOf(s.id), true)
         }
 
+        // The same story from a second feed (it shows once, with "also in"), and a feed that stopped working days ago
+        db.insertStories(pixel, listOf(ParsedStory("pp-small", "https://www.small-websites.example/story/?utm_source=rss", "Small websites are back",
+            null, null, "<p>A short note pointing to Open Web Weekly's piece.</p>", null, null, now - (3 * H).toLong())), firstFetch = false)
+        db.recordFetch(kitchen, null, null, "Couldn't reach the site")
+        db.writableDatabase.execSQL("UPDATE feeds SET error_since = ? WHERE id = ?", arrayOf<Any>(now - 4 * 24 * H.toLong(), kitchen))
+
         // Site icons for some feeds (the rest show their letter), and two favourites
         for ((id, slug) in listOf(openWeb to "openweb", sky to "skysignal", maker to "dailymaker", kitchen to "kitchen")) {
             db.setIcon(id, "${BASE}icon-$slug.png")

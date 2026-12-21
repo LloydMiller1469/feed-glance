@@ -91,7 +91,7 @@ class StoryList(
     private var style = prefs.listStyle
     /** The settings the list was built with; if they change while you're away, it's loaded afresh. */
     private var loadedWith = ""
-    private fun listSettings() = listOf(prefs.listStyle, prefs.favouritesFirst, prefs.muteWords, prefs.muteDim, prefs.muteWholeWords).toString()
+    private fun listSettings() = listOf(prefs.listStyle, prefs.favouritesFirst, prefs.muteWords, prefs.muteDim, prefs.muteWholeWords, prefs.oldestFirst).toString()
 
     private val basePadding = list.paddingBottom
     private var playerShown = false
@@ -113,6 +113,12 @@ class StoryList(
         for (sid in listOfNotNull(old, id)) stories.firstOrNull { it.id == sid }?.let { s ->
             val pos = positionOf(s); if (pos >= 0) adapter.notifyItemChanged(pos)
         }
+    }
+
+    /** Oldest at the top? Today and Saved follow the app setting; a feed can have its own. */
+    private fun oldestFirst(f: Feed? = feed) = when {
+        mode == Mode.FEED && f != null && f.sortOrder >= 0 -> f.sortOrder == 1
+        else -> prefs.oldestFirst
     }
 
     /** True when every story in this feed is an episode. */
@@ -168,7 +174,8 @@ class StoryList(
     fun reload() {
         activity.lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                Triple(db.stories(filter, feedId), db.counts(), feedId?.let { db.feed(it) })
+                val f = feedId?.let { db.feed(it) }
+                Triple(db.stories(filter, feedId, oldestFirst = oldestFirst(f)), db.counts(), f)
             }
             val unreadFeeds = withContext(Dispatchers.IO) { db.feedsWithUnread() }
             pinned = if (mode == Mode.TODAY) withContext(Dispatchers.IO) { db.pinnedFeeds() } else emptyList()
@@ -227,7 +234,7 @@ class StoryList(
             out += Row.Empty
         } else {
             var rest = stories
-            if (mode == Mode.TODAY && style == "cards") {
+            if (mode == Mode.TODAY && style == "cards" && !oldestFirst()) {
                 val pictures = prefs.picturesAllowed()
                 val hero = stories.firstOrNull { it.id == heroId }
                     ?: stories.take(12).firstOrNull { !it.read && pictures && it.imageUrl != null }
@@ -247,7 +254,7 @@ class StoryList(
                 var lastLabel: String? = null
                 var first = true
                 for (s in rest) {
-                    val label = dayLabel(s.published, afterHero = mode == Mode.TODAY && style == "cards")
+                    val label = dayLabel(s.published, afterHero = mode == Mode.TODAY && style == "cards" && !oldestFirst())
                     if (label != lastLabel) {
                         out += Row.Section(label, first && canMarkAll)
                         lastLabel = label; first = false
@@ -505,7 +512,8 @@ class StoryList(
         }
         val styleButton = v.findViewById<MaterialButton>(R.id.headStyle)
         styleButton.visibility = View.VISIBLE
-        styleButton.text = when (style) { "compact" -> "Compact"; "magazine" -> "Magazine"; else -> "Cards" }
+        styleButton.text = when (style) { "compact" -> "Compact"; "magazine" -> "Magazine"; else -> "Cards" } +
+            if (oldestFirst()) " · Oldest" else ""
         styleButton.contentDescription = "List style: ${styleButton.text}"
         styleButton.setOnClickListener { chooseStyle(it) }
     }
@@ -516,10 +524,30 @@ class StoryList(
         val styles = listOf("cards" to "Cards", "compact" to "Compact", "magazine" to "Magazine")
         styles.forEachIndexed { i, (key, label) -> menu.menu.add(1, i, i, label).isChecked = key == style }
         menu.menu.setGroupCheckable(1, true, true)
-        if (mode == Mode.TODAY) menu.menu.add(2, 10, 10, "Favourites first").apply { isCheckable = true; isChecked = prefs.favouritesFirst }
+        val oldest = oldestFirst()
+        menu.menu.add(3, 20, 20, "Newest first").isChecked = !oldest
+        menu.menu.add(3, 21, 21, "Oldest first").isChecked = oldest
+        menu.menu.setGroupCheckable(3, true, true)
+        if (mode == Mode.TODAY) menu.menu.add(2, 10, 30, "Favourites first").apply { isCheckable = true; isChecked = prefs.favouritesFirst }
         menu.setOnMenuItemClickListener { item ->
-            if (item.itemId == 10) prefs.favouritesFirst = !prefs.favouritesFirst
-            else { prefs.listStyle = styles[item.itemId].first; style = prefs.listStyle }
+            when (item.itemId) {
+                10 -> prefs.favouritesFirst = !prefs.favouritesFirst
+                20, 21 -> {
+                    val wantOldest = item.itemId == 21
+                    val f = feed
+                    if (mode == Mode.FEED && f != null) {
+                        // This feed only; back to "as the app" if it matches the app's setting
+                        val order = if (wantOldest == prefs.oldestFirst) -1 else if (wantOldest) 1 else 0
+                        activity.lifecycleScope.launch { withContext(Dispatchers.IO) { db.setSortOrder(f.id, order) }; reload(); list.scrollToPosition(0) }
+                        return@setOnMenuItemClickListener true
+                    }
+                    prefs.oldestFirst = wantOldest
+                    loadedWith = ""
+                    reload(); list.scrollToPosition(0)
+                    return@setOnMenuItemClickListener true
+                }
+                else -> { prefs.listStyle = styles[item.itemId].first; style = prefs.listStyle }
+            }
             loadedWith = listSettings()
             heroId = null
             build()
