@@ -321,7 +321,7 @@ for i in 1 2 3 4 5 6 7 8; do adb shell input swipe $((W / 2)) $((H * 8 / 10)) $(
 sleep 2
 crashed "bottom of the list" && FAIL=1
 shot ListBottom
-up; up; up; up; up; up; up; up; sleep 1
+down; down; down; down; down; down; down; down; sleep 1
 shot ListTopAfterScroll
 
 # 7. Dark mode
