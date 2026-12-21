@@ -41,7 +41,8 @@ object Backup {
         val feeds = root.optJSONArray("feeds") ?: JSONArray()
         for (i in 0 until feeds.length()) {
             val o = feeds.getJSONObject(i)
-            val url = o.optString("url").ifBlank { continue }
+            val url = o.optString("url")
+            if (url.isBlank()) continue
             if (url !in known) addedFeeds++
             val id = db.addFeed(url, o.optString("title"), o.optString("siteUrl").ifBlank { null }, o.optString("folder"))
             if (o.optBoolean("pinned")) db.setPinned(id, true)
@@ -53,7 +54,8 @@ object Backup {
         val saved = root.optJSONArray("saved") ?: JSONArray()
         for (i in 0 until saved.length()) {
             val o = saved.getJSONObject(i)
-            val feedUrl = o.optString("feedUrl").ifBlank { continue }
+            val feedUrl = o.optString("feedUrl")
+            if (feedUrl.isBlank()) continue
             val feedId = db.feedIdByUrl(feedUrl) ?: db.addFeed(feedUrl, o.optString("feedTitle"), null)
             fun str(k: String) = o.optString(k).takeIf { it.isNotBlank() && it != "null" }
             val url = str("url")
