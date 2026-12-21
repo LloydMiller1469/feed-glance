@@ -317,8 +317,8 @@ fi
 
 # 6g. Mark read as you scroll: reaching the bottom counts for the last few stories
 start --ez readOnScroll true
-for i in 1 2 3 4 5 6 7 8; do adb shell input swipe $((W / 2)) $((H * 8 / 10)) $((W / 2)) $((H * 2 / 10)) 200; sleep 1; done
-sleep 2
+for i in 1 2 3 4 5 6 7 8; do adb shell input swipe $((W / 2)) $((H * 8 / 10)) $((W / 2)) $((H * 2 / 10)) 200; sleep 1; [ -n "$(find_xy '~marked read')" ] && break; done
+sleep 1
 crashed "bottom of the list" && FAIL=1
 shot ListBottom
 down; down; down; down; down; down; down; down; sleep 1

@@ -395,15 +395,15 @@ class StoryList(
         val ids = rest.map { it.id }
         activity.lifecycleScope.launch(Dispatchers.IO) { db.setRead(ids, true) }
         counts = counts.copy(unread = (counts.unread - rest.size).coerceAtLeast(0))
-        list.post { rest.forEach { st -> positionOf(st).let { if (it >= 0) adapter.notifyItemChanged(it) } }; adapter.notifyItemChanged(0); adapter.notifyItemChanged(rows.size - 1) }
+        // Redraw every row on screen, so none is left showing as unread
+        list.post { adapter.notifyItemRangeChanged(0, rows.size) }
         snackbar(if (rest.size == 1) "Last story marked read" else "Last ${rest.size} stories marked read") {
             activity.lifecycleScope.launch {
                 withContext(Dispatchers.IO) { db.setRead(ids, false) }
                 rest.forEach { it.read = false; scrolledPast.remove(it.id) }
                 scrolledDown = false
                 counts = counts.copy(unread = counts.unread + rest.size)
-                rest.forEach { st -> positionOf(st).let { if (it >= 0) adapter.notifyItemChanged(it) } }
-                adapter.notifyItemChanged(0); adapter.notifyItemChanged(rows.size - 1)
+                adapter.notifyItemRangeChanged(0, rows.size)
             }
         }
     }
