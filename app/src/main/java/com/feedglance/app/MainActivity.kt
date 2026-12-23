@@ -330,7 +330,8 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
         val show = !rail && tab != Tab.TODAY && unread > 0
         badge.visibility = if (show) View.VISIBLE else View.GONE
         badge.text = if (unread > 99) "99+" else unread.toString()
-        navItems[Tab.TODAY]?.contentDescription = "Today" + (if (tab == Tab.TODAY) ", selected" else "") + if (unread > 0) ", $unread unread" else ""
+        // The count is read out as the tab's state, so its name stays simply "Today"
+        navItems[Tab.TODAY]?.let { ViewCompat.setStateDescription(it, if (unread > 0) "$unread unread" else null) }
     }
 
     private var navHidden = false

@@ -64,6 +64,11 @@ tapText() {
     adb shell input swipe $((W / 2)) $((H * 6 / 10)) $((W / 2)) $((H * 4 / 10)) 400; sleep 1
     XY=$(find_xy "$1")
   fi
+  if [ -z "$XY" ] && [ ${#1} -le 24 ]; then
+    # The tab bar steps aside while scrolling down: a small scroll up brings it back
+    adb shell input swipe $((W / 2)) $((H * 4 / 10)) $((W / 2)) $((H * 6 / 10)) 400; sleep 1
+    XY=$(find_xy "$1")
+  fi
   if [ -n "$XY" ]; then adb shell input tap $XY; return 0; fi
   echo "(couldn't find \"$1\" on screen)"; return 1
 }
