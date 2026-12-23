@@ -79,8 +79,8 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Share"
-                android:src="@drawable/ic_share"
+                android:contentDescription="More: open in browser, copy link, share"
+                android:src="@drawable/ic_more"
                 app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
 

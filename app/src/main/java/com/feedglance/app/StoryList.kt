@@ -53,6 +53,10 @@ class StoryList(
         fun openFeedMenu(feed: Feed) {}
         /** Opens a story beside the list (tablets). False to open it in its own screen. */
         fun openStory(id: Long, ids: LongArray, from: View?): Boolean = false
+        /** The list scrolled by [dy] (positive is down), or [atTop]: the tab bar steps aside and comes back. */
+        fun listScrolled(dy: Int, atTop: Boolean) {}
+        /** Today's unread count changed (for the badge on the tab bar). */
+        fun unreadChanged(count: Int) {}
     }
 
     private sealed class Row {
@@ -62,6 +66,8 @@ class StoryList(
         class Section(val label: String, val markAll: Boolean) : Row()
         class Item(val story: Story) : Row()
         object Empty : Row()
+        /** A feed you rarely read: offer to unfollow it. */
+        class Insight(val insight: Db.Insight) : Row()
         /** The bottom of the list: "That's everything", with Mark all read. */
         object End : Row()
     }
@@ -93,9 +99,36 @@ class StoryList(
     /** A row that was just swiped, to give it a little springy nudge as it settles back. */
     private var nudge: Pair<Long, Int>? = null
     private var style = prefs.listStyle
+    /** On Saved: the History tab instead of saved stories. */
+    private var history = false
+    /** Unread stories per folder, for the folder chips on Today. */
+    private var folderCounts: Map<String, Int> = emptyMap()
+    private var folders: List<String> = emptyList()
+    /** A suggestion about this feed (only on a feed's own list). */
+    private var insight: Db.Insight? = null
+    private val pill: MaterialButton? = root.findViewById(R.id.newPill)
     /** The settings the list was built with; if they change while you're away, it's loaded afresh. */
     private var loadedWith = ""
-    private fun listSettings() = listOf(prefs.listStyle, prefs.favouritesFirst, prefs.muteWords, prefs.muteDim, prefs.muteWholeWords, prefs.oldestFirst).toString()
+    private fun listSettings() = listOf(prefs.listStyle, prefs.favouritesFirst, prefs.muteWords, prefs.muteDim, prefs.muteWholeWords, prefs.oldestFirst,
+        prefs.todayFolder, prefs.lengthFilter, prefs.openIn).toString()
+
+    /** Shows Saved or History (on the Saved tab). */
+    fun showHistory(on: Boolean) {
+        if (mode != Mode.SAVED || on == history) return
+        history = on
+        reload()
+        list.scrollToPosition(0)
+    }
+
+    /** The folder Today shows, if any. */
+    private fun folder(): String? = if (mode == Mode.TODAY) prefs.todayFolder?.takeIf { it.isNotEmpty() && it in folders } else null
+
+    /** Keeps stories of the chosen length: short is under 4 minutes, long is 10 or more. Unknown lengths are left out. */
+    private fun byLength(all: List<Story>): List<Story> = when (if (mode == Mode.SAVED && history) "any" else prefs.lengthFilter) {
+        "short" -> all.filter { it.words in 150 until 920 }
+        "long" -> all.filter { it.words >= 2300 }
+        else -> all
+    }
 
     private val basePadding = list.paddingBottom
     private var playerShown = false
@@ -151,11 +184,21 @@ class StoryList(
         list.addItemDecoration(Dividers(activity))
         swipe.setColorSchemeColors(activity.attrColor("colorPrimary"))
         swipe.setProgressBackgroundColorSchemeColor(activity.attrColor("colorSurfaceContainerHigh"))
-        swipe.setOnRefreshListener { refreshFromNetwork() }
+        swipe.setOnRefreshListener { Haptics.tick(swipe); refreshFromNetwork() }
+        pill?.setOnClickListener {
+            hidePill()
+            list.scrollToPosition(0)
+            reload()
+        }
         if (mode == Mode.SAVED) swipe.isEnabled = false
         ItemTouchHelper(SwipeActions()).attachToRecyclerView(list)
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) { if (dy > 0) { scrolledDown = true; markScrolledPast() } }
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 0) { scrolledDown = true; markScrolledPast() }
+                val atTop = !rv.canScrollVertically(-1)
+                host.listScrolled(dy, atTop)
+                if (atTop) hidePill()
+            }
             // The last few stories can never scroll off the top, so reaching the bottom counts for them
             override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
                 if (state == RecyclerView.SCROLL_STATE_IDLE && scrolledDown && !rv.canScrollVertically(1)) markRestAtBottom()
@@ -167,8 +210,8 @@ class StoryList(
                 Refresher.running.collect { running ->
                     setSpinning(running)
                     if (was && !running) {
-                        // A refresh finished: show new stories if the list is at the top, otherwise just the counts
-                        if (!list.canScrollVertically(-1) || stories.isEmpty()) reload() else reloadCounts()
+                        // A refresh finished: show new stories if the list is at the top; otherwise offer them in a pill
+                        if (!list.canScrollVertically(-1) || stories.isEmpty()) reload() else { reloadCounts(); offerNewStories() }
                     }
                     was = running
                 }
@@ -181,10 +224,16 @@ class StoryList(
     /** Loads the list afresh. Read stories leave the Unread list here, when you come back to it. */
     fun reload() {
         activity.lifecycleScope.launch {
+            if (mode == Mode.TODAY) {
+                folderCounts = withContext(Dispatchers.IO) { db.unreadByFolder() }
+                folders = withContext(Dispatchers.IO) { db.folders() }
+            }
             val result = withContext(Dispatchers.IO) {
                 val f = feedId?.let { db.feed(it) }
-                Triple(db.stories(filter, feedId, oldestFirst = oldestFirst(f)), db.counts(), f)
+                val list = if (mode == Mode.SAVED && history) db.history() else db.stories(filter, feedId, oldestFirst = oldestFirst(f), folder = folder())
+                Triple(byLength(list), db.counts(), f)
             }
+            insight = if (mode == Mode.FEED) withContext(Dispatchers.IO) { suggestion() } else null
             val unreadFeeds = withContext(Dispatchers.IO) { db.feedsWithUnread() }
             pinned = if (mode == Mode.TODAY) withContext(Dispatchers.IO) { db.pinnedFeeds() } else emptyList()
             val (kept, dimmed) = withContext(Dispatchers.Default) { applyMuteWords(result.first) }
@@ -220,7 +269,7 @@ class StoryList(
             counts = withContext(Dispatchers.IO) { db.counts() }
             for (s in stories) states[s.id]?.let { (r, sv) -> s.read = r; s.saved = sv }
             if (hidesReadNow()) stories = stories.filter { !it.read }
-            if (mode == Mode.SAVED) stories = stories.filter { it.saved }
+            if (mode == Mode.SAVED && !history) stories = stories.filter { it.saved }
             build()
         }
     }
@@ -238,12 +287,21 @@ class StoryList(
 
     private fun build() {
         val out = mutableListOf<Row>(Row.Header)
-        if (mode == Mode.TODAY && pinned.isNotEmpty()) out += Row.Favourites
+        if (mode == Mode.TODAY && pinned.isNotEmpty() && folder() == null) out += Row.Favourites
+        insight?.let { out += Row.Insight(it) }
         if (stories.isEmpty()) {
             out += Row.Empty
+        } else if (history) {
+            // History: grouped by the day you opened each story
+            var lastLabel: String? = null
+            for (s in stories) {
+                val label = dayLabel(s.openedAt, afterHero = false)
+                if (label != lastLabel) { out += Row.Section(label, false); lastLabel = label }
+                out += Row.Item(s)
+            }
         } else {
             var rest = stories
-            if (mode == Mode.TODAY && style == "cards" && !oldestFirst()) {
+            if (mode == Mode.TODAY && style == "cards" && !oldestFirst() && prefs.lengthFilter == "any") {
                 val pictures = prefs.picturesAllowed()
                 val hero = stories.firstOrNull { it.id == heroId }
                     ?: stories.take(12).firstOrNull { !it.read && pictures && it.imageUrl != null }
@@ -253,7 +311,7 @@ class StoryList(
                 rest = stories - hero
             }
             val canMarkAll = filter != Filter.SAVED && stories.any { !it.read }
-            val fromFavourites = if (mode == Mode.TODAY && prefs.favouritesFirst) rest.filter { it.feedPinned } else emptyList()
+            val fromFavourites = if (mode == Mode.TODAY && prefs.favouritesFirst && folder() == null) rest.filter { it.feedPinned } else emptyList()
             if (fromFavourites.isNotEmpty() && fromFavourites.size < rest.size) {
                 out += Row.Section("From your favourites", canMarkAll)
                 fromFavourites.forEach { out += Row.Item(it) }
@@ -263,7 +321,7 @@ class StoryList(
                 var lastLabel: String? = null
                 var first = true
                 for (s in rest) {
-                    val label = dayLabel(s.published, afterHero = mode == Mode.TODAY && style == "cards" && !oldestFirst())
+                    val label = dayLabel(s.published, afterHero = out.any { it is Row.Hero })
                     if (label != lastLabel) {
                         out += Row.Section(label, first && canMarkAll)
                         lastLabel = label; first = false
@@ -272,7 +330,7 @@ class StoryList(
                 }
             }
         }
-        if (stories.isNotEmpty() && mode != Mode.SAVED && filter != Filter.SAVED) out += Row.End
+        if (stories.isNotEmpty() && ((mode != Mode.SAVED && filter != Filter.SAVED) || history)) out += Row.End
         rows = out
         adapter.notifyDataSetChanged()
         swipe.isRefreshing = false
@@ -303,8 +361,70 @@ class StoryList(
     // ---------------- Actions ----------------
 
     private fun open(story: Story, from: View? = null) {
+        // Feeds (or a setting) that open in the browser
+        if (Opener.openStoryOutside(activity, story)) {
+            counts = counts.copy(unread = (counts.unread - 1).coerceAtLeast(0))
+            positionOf(story).let { if (it >= 0) adapter.notifyItemChanged(it) }
+            adapter.notifyItemChanged(0)
+            return
+        }
         val ids = rows.mapNotNull { when (it) { is Row.Hero -> it.story.id; is Row.Item -> it.story.id; else -> null } }.toLongArray()
-        if (!host.openStory(story.id, ids, from)) ArticleActivity.open(activity, story.id, ids, from)
+        // The article grows out of the story's picture, when it has one on screen
+        val pic = from?.findViewById<View>(R.id.storyPicture)?.takeIf { it.isShown && it.width > 0 }
+            ?: from?.findViewById<View>(R.id.heroPicture)?.takeIf { it.isShown && it.width > 0 }
+        if (!host.openStory(story.id, ids, from)) ArticleActivity.open(activity, story.id, ids, pic ?: from)
+    }
+
+    // ---------------- New stories pill ----------------
+
+    /** New stories arrived while you were scrolled down: offer them, rather than moving the list under you. */
+    private fun offerNewStories() {
+        if (mode != Mode.TODAY || pill == null) return
+        activity.lifecycleScope.launch {
+            val known = stories.map { it.id }.toHashSet()
+            val fresh = withContext(Dispatchers.IO) { db.stories(Filter.UNREAD, null, folder = folder()) }.count { it.id !in known }
+            if (fresh == 0) return@launch
+            pill.text = if (fresh == 1) "1 new story" else "$fresh new stories"
+            pill.contentDescription = pill.text.toString() + ". Tap to go to the top"
+            if (pill.visibility != View.VISIBLE) {
+                pill.visibility = View.VISIBLE
+                Motion.enter(pill)
+            }
+        }
+    }
+
+    private fun hidePill() {
+        val p = pill ?: return
+        if (p.visibility == View.VISIBLE) p.animate().alpha(0f).setDuration(150).withEndAction { p.visibility = View.GONE; p.alpha = 1f }.start()
+    }
+
+    // ---------------- Feed insights ----------------
+
+    /** Suggests unfollowing a feed you've stopped reading (only once Feed Glance has watched for three weeks). */
+    private fun suggestion(): Db.Insight? {
+        val f = db.feed(feedId ?: return null) ?: return null
+        val since = System.currentTimeMillis() - 21 * Db.DAY
+        if (f.addedAt > since || prefs.historySince > since || prefs.insightDismissed(f.id)) return null
+        val i = db.insights(f.id).firstOrNull() ?: return null
+        return i.takeIf { it.posted >= 20 && it.share < 0.1 && it.lastOpened < System.currentTimeMillis() - 14 * Db.DAY }
+    }
+
+    private fun bindInsight(v: View, i: Db.Insight) {
+        v.findViewById<TextView>(R.id.insightTitle).text = "You skip most of ${i.title}"
+        val weeks = Math.round(i.perWeek).toInt()
+        v.findViewById<TextView>(R.id.insightText).text = "It posts about $weeks " + (if (weeks == 1) "story" else "stories") + " a week. " +
+            "You've opened ${i.opened} of the last ${i.posted}" + (if (i.lastOpened == 0L) "." else ", none in " + agoPhrase(i.lastOpened).lowercase().removeSuffix(" ago") + ".")
+        v.findViewById<View>(R.id.insightUnfollow).setOnClickListener { feed?.let { f -> FeedMenu.confirmUnfollow(activity, f) { activity.finish() } } }
+        v.findViewById<View>(R.id.insightLess).setOnClickListener { b ->
+            Haptics.confirm(b)
+            activity.lifecycleScope.launch {
+                withContext(Dispatchers.IO) { db.setMarkReadAfter(i.feedId, 1); prefs.dismissInsight(i.feedId) }
+                insight = null; build()
+                snackbar("Its stories now count as read after a day", null)
+            }
+        }
+        v.findViewById<View>(R.id.insightKeep).setOnClickListener { prefs.dismissInsight(i.feedId); insight = null; build() }
+        v.findViewById<View>(R.id.insightMore).setOnClickListener { InsightsActivity.open(activity, i.feedId) }
     }
 
     /** The story with this id is on screen elsewhere (the reader beside the list) and changed. */
@@ -350,6 +470,7 @@ class StoryList(
     }
 
     private fun markAllRead() {
+        Haptics.confirm(list)
         activity.lifecycleScope.launch {
             val ids = withContext(Dispatchers.IO) { db.unreadIds(feedId).also { db.setRead(it, true) } }
             if (ids.isEmpty()) return@launch
@@ -409,6 +530,23 @@ class StoryList(
     }
 
     private fun bindEnd(v: View) {
+        val button = v.findViewById<MaterialButton>(R.id.endMarkAll)
+        if (history) {
+            v.findViewById<TextView>(R.id.endTitle).text = "That's the last 30 days"
+            v.findViewById<TextView>(R.id.endText).text = "Stories you open stay here for 30 days."
+            button.visibility = View.VISIBLE
+            button.text = "Clear history"; button.setIconResource(R.drawable.ic_close)
+            button.setOnClickListener {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
+                    .setTitle("Clear history?")
+                    .setMessage("Stories stay where they are; this only empties the History list.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ -> activity.lifecycleScope.launch { withContext(Dispatchers.IO) { db.clearHistory() }; reload() } }
+                    .show()
+            }
+            return
+        }
+        button.text = "Mark all read"; button.setIconResource(R.drawable.ic_check)
         val unread = stories.count { !it.read }
         v.findViewById<TextView>(R.id.endTitle).text = if (unread == 0) "You're all caught up" else "That's everything"
         v.findViewById<TextView>(R.id.endText).text = when {
@@ -433,7 +571,7 @@ class StoryList(
     // ---------------- Header text ----------------
 
     private fun sentence(): CharSequence = when (mode) {
-        Mode.SAVED -> when (counts.saved) {
+        Mode.SAVED -> if (history) (if (stories.isEmpty()) "Stories you open will show up here." else "Stories you've opened in the last 30 days.") else when (counts.saved) {
             0 -> "Nothing saved yet."
             1 -> "1 story saved for later."
             else -> "${counts.saved} stories saved for later."
@@ -450,6 +588,7 @@ class StoryList(
         }
         Mode.TODAY -> when {
             counts.feeds == 0 -> "Follow a few feeds to get started."
+            folder() != null -> (folderCounts[folder()] ?: 0).let { n -> if (n == 0) highlight("", "All caught up", " in ${folder()}.") else highlight("", "$n new", " in ${folder()}.") }
             counts.unread == 0 -> highlight("You're ", "all caught up", ".")
             else -> highlight("", "${counts.unread} new", " " + (if (counts.unread == 1) "story" else "stories") +
                 " from $feedsWithUnread " + (if (feedsWithUnread == 1) "feed." else "feeds."))
@@ -471,7 +610,7 @@ class StoryList(
     private inner class Adapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount() = rows.size
         override fun getItemViewType(position: Int) = when (rows[position]) {
-            is Row.Header -> 0; is Row.Hero -> 1; is Row.Section -> 2; is Row.Empty -> 4; is Row.Favourites -> 7; is Row.End -> 8
+            is Row.Header -> 0; is Row.Hero -> 1; is Row.Section -> 2; is Row.Empty -> 4; is Row.Favourites -> 7; is Row.End -> 8; is Row.Insight -> 9
             is Row.Item -> when (style) { "compact" -> 5; "magazine" -> 6; else -> 3 }
         }
 
@@ -480,7 +619,7 @@ class StoryList(
             val layout = when (viewType) {
                 0 -> R.layout.item_header; 1 -> R.layout.item_hero; 2 -> R.layout.item_section
                 3 -> R.layout.item_story; 5 -> R.layout.item_compact; 6 -> R.layout.item_magazine
-                7 -> R.layout.item_favourites; 8 -> R.layout.item_end; else -> R.layout.item_empty
+                7 -> R.layout.item_favourites; 8 -> R.layout.item_end; 9 -> R.layout.item_insight; else -> R.layout.item_empty
             }
             val v = inf.inflate(layout, parent, false)
             if (viewType == 1) Motion.press(v)
@@ -497,6 +636,7 @@ class StoryList(
                 is Row.Item -> bindStory(v, row.story)
                 is Row.Empty -> bindEmpty(v)
                 is Row.End -> bindEnd(v)
+                is Row.Insight -> bindInsight(v, row.insight)
                 is Row.Favourites -> bindFavourites(v)
             }
         }
@@ -509,9 +649,14 @@ class StoryList(
         val action2 = v.findViewById<ImageButton>(R.id.headAction2)
         val chips = v.findViewById<ChipGroup>(R.id.headChips)
         // The sort order shows in the sentence, which keeps the button short
-        v.findViewById<TextView>(R.id.headSentence).text = if (oldestFirst()) android.text.SpannableStringBuilder(sentence()).append(" Oldest first.") else sentence()
+        val sentence = android.text.SpannableStringBuilder(sentence())
+        if (!history) when (prefs.lengthFilter) { "short" -> sentence.append(" Short reads only."); "long" -> sentence.append(" Long reads only.") }
+        if (oldestFirst() && !history) sentence.append(" Oldest first.")
+        v.findViewById<TextView>(R.id.headSentence).text = sentence
+        bindFolders(v)
         when (mode) {
             Mode.TODAY -> {
+                host.unreadChanged(counts.unread)
                 title.text = "Today"
                 v.findViewById<ImageButton>(R.id.headSearch).apply {
                     visibility = View.VISIBLE
@@ -537,6 +682,24 @@ class StoryList(
             action.setOnClickListener { refreshFromNetwork() }
             setSpinning(Refresher.running.value)
         }
+        if (mode == Mode.SAVED && chips.childCount == 0) {
+            // Saved, or History: the stories you've opened
+            chips.visibility = View.VISIBLE
+            for ((label, h) in listOf("Saved" to false, "History" to true)) {
+                chips.addView(Chip(v.context).apply {
+                    text = label; isCheckable = true; isCheckedIconVisible = true; setEnsureMinTouchTargetSize(false)
+                    tag = h; id = View.generateViewId()
+                })
+            }
+            chips.setOnCheckedStateChangeListener { group, ids ->
+                val h = ids.firstOrNull()?.let { group.findViewById<Chip>(it)?.tag as? Boolean } ?: return@setOnCheckedStateChangeListener
+                showHistory(h)
+            }
+        }
+        if (mode == Mode.SAVED) for (i in 0 until chips.childCount) {
+            val chip = chips.getChildAt(i) as Chip
+            if ((chip.tag == history) != chip.isChecked) chip.isChecked = chip.tag == history
+        }
         if (mode != Mode.SAVED && chips.childCount == 0) {
             chips.visibility = View.VISIBLE
             for ((label, f) in listOf((if (isPodcast()) "Unplayed" else "Unread") to Filter.UNREAD, "All" to Filter.ALL)) {
@@ -555,15 +718,46 @@ class StoryList(
                 if (chosen != filter) { filter = chosen; reload() }
             }
         }
-        for (i in 0 until chips.childCount) {
+        if (mode != Mode.SAVED) for (i in 0 until chips.childCount) {
             val chip = chips.getChildAt(i) as Chip
             if ((chip.tag == filter) != chip.isChecked) chip.isChecked = chip.tag == filter
         }
         val styleButton = v.findViewById<MaterialButton>(R.id.headStyle)
-        styleButton.visibility = View.VISIBLE
+        styleButton.visibility = if (history) View.GONE else View.VISIBLE
         styleButton.text = when (style) { "compact" -> "Compact"; "magazine" -> "Magazine"; else -> "Cards" }
         styleButton.contentDescription = "List style: ${styleButton.text}"
         styleButton.setOnClickListener { chooseStyle(it) }
+    }
+
+    /** Folder chips on Today: All, then each folder with its unread count. */
+    private fun bindFolders(v: View) {
+        val scroller = v.findViewById<View>(R.id.headFolderScroll) ?: return
+        val group = v.findViewById<ChipGroup>(R.id.headFolders)
+        if (mode != Mode.TODAY || folders.isEmpty()) { scroller.visibility = View.GONE; return }
+        scroller.visibility = View.VISIBLE
+        group.setOnCheckedStateChangeListener(null)
+        group.removeAllViews()
+        val current = folder()
+        val all = folderCounts.values.sum()
+        for (name in listOf<String?>(null) + folders) {
+            val n = if (name == null) all else folderCounts[name] ?: 0
+            group.addView(Chip(v.context).apply {
+                text = (name ?: "All") + if (n > 0) "  $n" else ""
+                isCheckable = true; isCheckedIconVisible = true; setEnsureMinTouchTargetSize(false)
+                isChecked = name == current
+                tag = name ?: ""
+                id = View.generateViewId()
+                contentDescription = (name ?: "All folders") + ", $n unread"
+            })
+        }
+        group.setOnCheckedStateChangeListener { g, ids ->
+            val chosen = ids.firstOrNull()?.let { g.findViewById<Chip>(it)?.tag as? String } ?: ""
+            if (chosen != (current ?: "")) {
+                prefs.todayFolder = chosen
+                heroId = null
+                reload(); list.scrollToPosition(0)
+            }
+        }
     }
 
     /** Cards, Compact or Magazine, and (on Today) whether favourites come first. */
@@ -576,10 +770,19 @@ class StoryList(
         menu.menu.add(3, 20, 20, "Newest first").isChecked = !oldest
         menu.menu.add(3, 21, 21, "Oldest first").isChecked = oldest
         menu.menu.setGroupCheckable(3, true, true)
+        val lengths = listOf("any" to "Any length", "short" to "Short reads (under 4 min)", "long" to "Long reads (10 min or more)")
+        lengths.forEachIndexed { i, (key, label) -> menu.menu.add(4, 40 + i, 40 + i, label).isChecked = key == prefs.lengthFilter }
+        menu.menu.setGroupCheckable(4, true, true)
         if (mode == Mode.TODAY) menu.menu.add(2, 10, 30, "Favourites first").apply { isCheckable = true; isChecked = prefs.favouritesFirst }
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 10 -> prefs.favouritesFirst = !prefs.favouritesFirst
+                40, 41, 42 -> {
+                    prefs.lengthFilter = lengths[item.itemId - 40].first
+                    loadedWith = ""; heroId = null
+                    reload(); list.scrollToPosition(0)
+                    return@setOnMenuItemClickListener true
+                }
                 20, 21 -> {
                     val wantOldest = item.itemId == 21
                     val f = feed
@@ -681,8 +884,12 @@ class StoryList(
             icon.set(s.feedTitle, s.feedIcon, dim = s.read && style == "compact")
         }
         val episode = Podcasts.lengthLabel(s)
-        val source = if (mode == Mode.FEED) listOfNotNull(episode, shortAge(s.published), if (episode == null) s.author else null).joinToString(" · ")
-            else listOfNotNull(s.feedTitle, episode, shortAge(s.published)).joinToString(" · ")
+        val length = if (episode == null) readingTime(s.words) else null
+        val source = when {
+            history -> listOfNotNull(s.feedTitle, "read " + agoPhrase(s.openedAt).lowercase()).joinToString(" · ")
+            mode == Mode.FEED -> listOfNotNull(episode, shortAge(s.published), length, if (episode == null && length == null) s.author else null).joinToString(" · ")
+            else -> listOfNotNull(s.feedTitle, episode, shortAge(s.published), length).joinToString(" · ")
+        }
         v.findViewById<ImageButton>(R.id.storyPlay)?.let { play ->
             play.visibility = if (s.audioUrl != null) View.VISIBLE else View.GONE
             if (s.audioUrl != null) {
@@ -820,8 +1027,17 @@ class StoryList(
             }
         }
 
+        /** The row last past the point where letting go acts, so the tick happens once each time. */
+        private var pastThreshold: Long? = null
+
         override fun onChildDraw(c: Canvas, rv: RecyclerView, vh: RecyclerView.ViewHolder, dX: Float, dY: Float, state: Int, active: Boolean) {
             val v = vh.itemView
+            if (active) {
+                val past = kotlin.math.abs(dX) > v.width * getSwipeThreshold(vh)
+                val id = vh.itemId.takeIf { it != RecyclerView.NO_ID } ?: vh.bindingAdapterPosition.toLong()
+                if (past && pastThreshold != id) { pastThreshold = id; Haptics.tick(v) }
+                if (!past && pastThreshold == id) pastThreshold = null
+            }
             val pos = vh.bindingAdapterPosition
             val story = (rows.getOrNull(pos) as? Row.Item)?.story
             if (dX != 0f && story != null) {
@@ -866,3 +1082,6 @@ fun plainText(html: String?): String? {
     return html.replace(Regex("<[^>]+>"), " ").replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"")
         .replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace(Regex("\\s+"), " ").trim().ifBlank { null }
 }
+
+/** "3 min" for stories long enough for it to mean something. */
+fun readingTime(words: Int): String? = if (words < 150) null else "${maxOf(1, Math.round(words / 230f))} min"

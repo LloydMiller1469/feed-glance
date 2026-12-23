@@ -1,6 +1,12 @@
 <resources>
     <string name="app_name">Feed Glance</string>
-    <string name="follow_in_app">Follow in Feed Glance</string>
+    <string name="follow_in_app">Feed Glance</string>
     <string name="widget_headlines_description">Today: your newest headlines</string>
     <string name="widget_top_description">Top story, with its picture</string>
+    <string name="shortcut_search">Search stories</string>
+    <string name="shortcut_saved">Saved</string>
+    <string name="shortcut_refresh">Check for new stories</string>
+    <string name="shortcut_refresh_short">Refresh</string>
+    <string name="shortcut_continue">Carry on reading</string>
+    <string name="shortcut_continue_short">Carry on</string>
 </resources>

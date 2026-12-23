@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -60,6 +61,9 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
             prefs.muteDim = intent.getBooleanExtra("muteDim", false)
             prefs.favouritesFirst = true
             prefs.oldestFirst = intent.getBooleanExtra("oldest", false)
+            prefs.todayFolder = intent.getStringExtra("folder")
+            prefs.lengthFilter = intent.getStringExtra("length") ?: "any"
+            prefs.openIn = intent.getStringExtra("openIn") ?: "reader"
             prefs.readOnScroll = intent.getBooleanExtra("readOnScroll", false)
             prefs.alertWords = listOfNotNull(intent.getStringExtra("alertWord"))
         }
@@ -109,10 +113,10 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
         onBackPressedDispatcher.addCallback(this, backToToday)
 
         val start = when (intent.getStringExtra("open")) {
-            "discover" -> Tab.DISCOVER; "feeds" -> Tab.FEEDS; "saved" -> Tab.SAVED; else -> Tab.TODAY
+            "discover" -> Tab.DISCOVER; "feeds" -> Tab.FEEDS; "saved", "history" -> Tab.SAVED; else -> Tab.TODAY
         }
         show(start, animate = false)
-        handleShare(intent)
+        if (savedInstanceState == null) handleOpen(intent)
         when (intent.getStringExtra("open")) {
             "settings" -> openSettings()
             "search" -> SearchActivity.open(this, intent.getStringExtra("q"))
@@ -120,6 +124,7 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
             "notifications" -> NotifySettingsActivity.open(this)
             "offline" -> OfflineActivity.open(this)
             "sync" -> SyncActivity.open(this)
+            "opening" -> OpeningActivity.open(this)
             "widgets" -> startActivity(Intent(this, WidgetPreviewActivity::class.java))
             "digest" -> lifecycleScope.launch {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -141,18 +146,23 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         when (intent.getStringExtra("open")) {
-            "discover" -> show(Tab.DISCOVER); "feeds" -> show(Tab.FEEDS); "saved" -> show(Tab.SAVED); "today" -> show(Tab.TODAY)
+            "discover" -> show(Tab.DISCOVER); "feeds" -> show(Tab.FEEDS); "saved", "history" -> show(Tab.SAVED); "today" -> show(Tab.TODAY)
         }
-        handleShare(intent)
+        handleOpen(intent)
     }
 
-    /** Something shared from a browser: look for that site's feed. */
-    private fun handleShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        val url = Regex("https?://\\S+").find(text)?.value ?: text.trim()
-        show(Tab.DISCOVER)
-        discover?.search(url)
+    /** Shortcuts from the app icon, and searches handed over from the share sheet. */
+    private fun handleOpen(intent: Intent) {
+        when (intent.getStringExtra("open")) {
+            "discover" -> intent.getStringExtra("q")?.takeIf { it.isNotBlank() }?.let { q -> page(Tab.DISCOVER); discover?.search(q) }
+            "history" -> saved?.showHistory(true)
+            "refresh" -> { show(Tab.TODAY); today?.refreshFromNetwork() }
+            "continue" -> lifecycleScope.launch {
+                val id = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Db.get(this@MainActivity).lastOpened() }
+                if (id != null) { if (!openStory(id, longArrayOf(id), null)) ArticleActivity.open(this@MainActivity, id, longArrayOf(id)) }
+                else Toast.makeText(this@MainActivity, "Nothing to carry on with yet", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onStop() {
@@ -197,6 +207,7 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
             Tab.DISCOVER -> discover?.refreshFollowing()
         }
         addFeed.visibility = if (t == Tab.FEEDS) View.VISIBLE else View.GONE
+        setNavHidden(false)
         backToToday.isEnabled = t != Tab.TODAY
         updateNav(animate)
     }
@@ -304,10 +315,49 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
             item.isSelected = selected
             item.contentDescription = t.label + if (selected) ", selected" else ""
         }
+        showBadge()
+    }
+
+    // ---------------- Unread badge, and the tab bar stepping aside ----------------
+
+    private var unread = 0
+
+    override fun unreadChanged(count: Int) { unread = count; showBadge() }
+
+    /** The unread count sits on Today's icon while you're on another tab. */
+    private fun showBadge() {
+        val badge = navItems[Tab.TODAY]?.findViewById<TextView>(R.id.navBadge) ?: return
+        val show = !rail && tab != Tab.TODAY && unread > 0
+        badge.visibility = if (show) View.VISIBLE else View.GONE
+        badge.text = if (unread > 99) "99+" else unread.toString()
+        navItems[Tab.TODAY]?.contentDescription = "Today" + (if (tab == Tab.TODAY) ", selected" else "") + if (unread > 0) ", $unread unread" else ""
+    }
+
+    private var navHidden = false
+    private var scrollSum = 0
+
+    /** Scrolling down slides the tab bar away; scrolling up (or reaching the top) brings it back. */
+    override fun listScrolled(dy: Int, atTop: Boolean) {
+        if (rail) return
+        if (atTop) { setNavHidden(false); return }
+        scrollSum = if ((dy > 0) == (scrollSum > 0)) scrollSum + dy else dy
+        if (scrollSum > dp(24)) setNavHidden(true) else if (scrollSum < -dp(16)) setNavHidden(false)
+    }
+
+    private fun setNavHidden(hide: Boolean) {
+        if (hide == navHidden) return
+        navHidden = hide
+        val distance = (navBar.height + dp(24)).toFloat()
+        val mini = findViewById<View>(R.id.mini)
+        for ((v, by) in listOf(navBar to distance, mini to dp(70).toFloat())) {
+            val target = if (hide) by else 0f
+            if (Motion.on()) Motion.spring(v, androidx.dynamicanimation.animation.DynamicAnimation.TRANSLATION_Y, target, if (hide) 1f else 0.7f, 500f)
+            else v.translationY = target
+        }
     }
 
     // StoryList.Host
-    override fun snackbarAnchor(): View = navBar
+    override fun snackbarAnchor(): View? = if (navHidden) null else navBar
     override fun openDiscover() = show(Tab.DISCOVER)
     override fun openSettings() { startActivity(Intent(this, SettingsActivity::class.java)) }
     override fun openFeedMenu(feed: Feed) { FeedMenu.show(this, feed) { today?.reload() } }

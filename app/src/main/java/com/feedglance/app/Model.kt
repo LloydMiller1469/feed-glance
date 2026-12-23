@@ -24,6 +24,7 @@ data class Feed(
     val remoteId: String? = null,
     val sortOrder: Int = -1,
     val errorSince: Long = 0,
+    val openExternal: Boolean = false,
 )
 
 /** One story (an item or entry in a feed). */
@@ -57,6 +58,10 @@ data class Story(
     var readPos: Int = 0,
     var alsoIn: List<String> = emptyList(),
     var feedUrl: String? = null,
+    var openedAt: Long = 0,
+    val words: Int = 0,
+    val feedExternal: Boolean = false,
+    val feedFolder: String = "",
 )
 
 /** A story as it comes out of a feed, before it has an id. */

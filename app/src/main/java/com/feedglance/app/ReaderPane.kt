@@ -102,7 +102,15 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
     private fun setUp() {
         if (host.sideBySide) back.visibility = View.GONE
         back.setOnClickListener { host.closeReader() }
-        share.setOnClickListener { story?.let { shareLink(activity, it.title, it.url) } }
+        share.setOnClickListener { showMore(it) }
+        // Press and hold a link: choose where it opens
+        web.setOnLongClickListener {
+            val hit = web.hitTestResult
+            val url = hit.extra
+            if (prefs.linkChooser && hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE && url != null && url.startsWith("http")) {
+                Haptics.tick(web); Opener.chooser(activity, url); true
+            } else false
+        }
         aa.setOnClickListener { showReadingPanel() }
         save.setOnClickListener { toggleSaved() }
         readButton.setOnClickListener { toggleRead() }
@@ -150,6 +158,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
                 customView = view; customCallback = callback
                 fullscreen.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 fullscreen.visibility = View.VISIBLE
+                onFullscreenChanged?.invoke(true)
                 WindowInsetsControllerCompat(activity.window, fullscreen).apply {
                     hide(WindowInsetsCompat.Type.systemBars())
                     systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -158,6 +167,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
             override fun onHideCustomView() { leaveFullscreen() }
         }
         web.setOnScrollChangeListener { _, _, y, _, _ -> onScrolled(y) }
+        fitBar()
         // Swipe sideways for the next or previous story
         web.setOnTouchListener { _, e -> swipe.onTouchEvent(e); false }
         applyPalette()
@@ -178,8 +188,40 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
                     (loc[0] + q("x") + q("w")).toInt(), (loc[1] + q("y") + q("h")).toInt())
                 ViewerActivity.open(activity, pics, index, story?.feedTitle, story?.title, rect)
             }
-            "http", "https", "mailto" -> openLink(activity, uri.toString())
+            // Links in an article open in a browser tab over the reader, so back brings you straight back
+            "http", "https" -> Opener.inTab(activity, uri.toString())
+            "mailto" -> openLink(activity, uri.toString())
         }
+    }
+
+    /** A video went full screen, or came back (the screen uses it to decide what Back does). */
+    var onFullscreenChanged: ((Boolean) -> Unit)? = null
+
+    /** The ⋮ menu: open in the browser, copy the link, share, mark unread, go to the feed. */
+    private fun showMore(anchor: View) {
+        val s = story ?: return
+        val menu = androidx.appcompat.widget.PopupMenu(activity, anchor)
+        val browser = Opener.browserName(activity)
+        if (s.url != null) {
+            menu.menu.add(0, 1, 1, "Open in " + (browser ?: "browser"))
+            menu.menu.add(0, 2, 2, "Open in a browser tab")
+            menu.menu.add(0, 3, 3, "Copy link")
+            menu.menu.add(0, 4, 4, "Share")
+        }
+        menu.menu.add(1, 5, 5, if (s.read) "Mark unread" else "Mark read")
+        if (!host.sideBySide && s.feedTitle.isNotBlank() && s.feedUrl != Db.LINKS) menu.menu.add(1, 6, 6, "Go to ${s.feedTitle}")
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> Opener.inBrowser(activity, s.url)
+                2 -> Opener.inTab(activity, s.url)
+                3 -> Opener.copy(activity, s.url)
+                4 -> shareLink(activity, s.title, s.url)
+                5 -> toggleRead()
+                6 -> FeedActivity.open(activity, s.feedId)
+            }
+            true
+        }
+        menu.show()
     }
 
     fun leaveFullscreen(): Boolean {
@@ -188,6 +230,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         fullscreen.visibility = View.GONE
         customView = null
         customCallback?.onCustomViewHidden(); customCallback = null
+        onFullscreenChanged?.invoke(false)
         WindowInsetsControllerCompat(activity.window, fullscreen).show(WindowInsetsCompat.Type.systemBars())
         return true
     }
@@ -198,6 +241,8 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         loading.visibility = View.GONE
         activity.lifecycleScope.launch {
             val s = withContext(Dispatchers.IO) { db.story(id) } ?: run { host.closeReader(); return@launch }
+            s.openedAt = System.currentTimeMillis()
+            withContext(Dispatchers.IO) { db.setOpened(s.id) }
             if (markRead && prefs.readOnOpen && !s.read) {
                 s.read = true
                 withContext(Dispatchers.IO) { db.setRead(listOf(s.id), true) }
@@ -219,6 +264,16 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
     }
 
     /** The reading bar rises into place with a small bounce. */
+    /** On wide screens the reading bar keeps a phone-like width, centred. */
+    private fun fitBar() {
+        root.post {
+            val lp = bar.layoutParams as? FrameLayout.LayoutParams ?: return@post
+            val wide = root.width > activity.dp(640)
+            val want = if (wide) activity.dp(440) else ViewGroup.LayoutParams.MATCH_PARENT
+            if (lp.width != want) { lp.width = want; lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; bar.layoutParams = lp }
+        }
+    }
+
     private fun riseBar() {
         if (barShown) return
         barShown = true
@@ -354,6 +409,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
     }
 
     private fun toggleSaved() {
+        Haptics.confirm(save)
         val s = story ?: return
         s.saved = !s.saved
         activity.lifecycleScope.launch(Dispatchers.IO) { db.setSaved(s.id, s.saved) }

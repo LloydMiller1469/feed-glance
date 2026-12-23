@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
+        android:enableOnBackInvokedCallback="true"
         android:name=".FeedApp"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
@@ -27,8 +28,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- "Share" a web page to Feed Glance to follow that site -->
-            <intent-filter android:label="@string/follow_in_app">
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+        <!-- "Share" a web page to Feed Glance: save it, follow the site, or read it now -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/follow_in_app"
+            android:theme="@style/Theme.FeedGlance.Share">
+            <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
@@ -58,6 +69,12 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".NotifySettingsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".OpeningActivity"
+            android:exported="false" />
+        <activity
+            android:name=".InsightsActivity"
             android:exported="false" />
         <activity
             android:name=".SyncActivity"

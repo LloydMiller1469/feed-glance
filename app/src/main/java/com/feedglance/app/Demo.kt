@@ -109,6 +109,29 @@ object Demo {
         db.recordFetch(kitchen, null, null, "Couldn't reach the site")
         db.writableDatabase.execSQL("UPDATE feeds SET error_since = ? WHERE id = ?", arrayOf<Any>(now - 4 * 24 * H.toLong(), kitchen))
 
+        // A longer read, so reading times show
+        val longText = (1..14).joinToString("") {
+            "<p>Weather stations are a lovely first project: a sensor, a small board and a screen. This one reads temperature, humidity and " +
+            "pressure every ten minutes, keeps a day of history and draws a simple chart, all on a screen that only uses power when it changes. " +
+            "The case is printed in two parts and the whole thing runs for weeks on a single charge, which is the part people ask about most.</p>"
+        }
+        story(maker, "station-guide", "A complete guide to a solar-powered weather station", 6.0, longText)
+
+        // A history: stories you opened earlier
+        listOf("Why resting dough%", "Five link pages%", "The Geminids%").forEachIndexed { i, t ->
+            db.writableDatabase.execSQL("UPDATE stories SET opened_at = ?, read = 1 WHERE title LIKE ?", arrayOf<Any>(now - (i * 9 + 1) * H, t))
+        }
+
+        // Eight weeks of Daily Maker that you mostly skipped, so its insights suggest unfollowing
+        val busy = (1..26).map { n ->
+            ParsedStory("maker-old-$n", "https://maker.example/old/$n", "Maker notes, part $n", null, null, "<p>Notes.</p>", null, null, now - (n * 2 + 1) * 24 * H)
+        }
+        db.insertStories(maker, busy, firstFetch = false)
+        db.writableDatabase.execSQL("UPDATE stories SET read = 1 WHERE feed_id = ? AND guid LIKE 'maker-old-%'", arrayOf<Any>(maker))
+        db.writableDatabase.execSQL("UPDATE stories SET opened_at = ? WHERE feed_id = ? AND guid = 'maker-old-20'", arrayOf<Any>(now - 40 * 24 * H, maker))
+        db.writableDatabase.execSQL("UPDATE feeds SET added_at = ? WHERE id = ?", arrayOf<Any>(now - 70 * 24 * H, maker))
+        Prefs(context).historySince = now - 70 * 24 * H
+
         // Site icons for some feeds (the rest show their letter), and two favourites
         for ((id, slug) in listOf(openWeb to "openweb", sky to "skysignal", maker to "dailymaker", kitchen to "kitchen")) {
             db.setIcon(id, "${BASE}icon-$slug.png")

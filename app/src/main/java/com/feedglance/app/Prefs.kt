@@ -90,6 +90,22 @@ class Prefs(context: Context) {
         return { text -> patterns.firstOrNull { (w, re) -> re?.containsMatchIn(text) ?: text.contains(w, ignoreCase = true) }?.first }
     }
 
+    /** Today shows one folder ("" = all of them). */
+    var todayFolder: String? get() = p.getString("todayFolder", null); set(v) = p.edit().putString("todayFolder", v).apply()
+    /** "any", "short" (under 4 minutes) or "long" (10 minutes or more). */
+    var lengthFilter: String get() = str("lengthFilter", "any"); set(v) = setStr("lengthFilter", v)
+    /** Where stories open: "reader", "tab" (a browser tab inside the app) or "browser". */
+    var openIn: String get() = str("openIn", "reader"); set(v) = setStr("openIn", v)
+    /** Long-press a link in an article to choose where it opens. */
+    var linkChooser: Boolean get() = bool("linkChooser", true); set(v) = setBool("linkChooser", v)
+    /** When Feed Glance started noting which stories you open (insights only count from then). */
+    var historySince: Long
+        get() = p.getLong("historySince", 0L).let { if (it == 0L) System.currentTimeMillis().also { now -> p.edit().putLong("historySince", now).apply() } else it }
+        set(v) = p.edit().putLong("historySince", v).apply()
+    /** Feeds you said to keep, when Feed Glance suggested unfollowing them, and when. */
+    fun insightDismissed(feedId: Long): Boolean = p.getLong("keep_$feedId", 0L) > System.currentTimeMillis() - 90 * 86_400_000L
+    fun dismissInsight(feedId: Long) = p.edit().putLong("keep_$feedId", System.currentTimeMillis()).apply()
+
     /** Today and Saved: oldest stories at the top instead of newest. Feeds can choose their own. */
     var oldestFirst: Boolean get() = bool("oldestFirst", false); set(v) = setBool("oldestFirst", v)
 

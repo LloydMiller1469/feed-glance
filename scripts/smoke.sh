@@ -324,6 +324,46 @@ shot ListBottom
 down; down; down; down; down; down; down; down; sleep 1
 shot ListTopAfterScroll
 
+# 6h. Round three: history, folders, reading time, saving a shared link, insights, the reader's menu,
+#     the tab bar stepping aside and the unread badge
+start --es open history
+sleep 2; crashed "history" && FAIL=1
+shot History
+start --es folder Outdoors
+crashed "folder" && FAIL=1
+shot FolderOutdoors
+start --es length short
+crashed "short reads" && FAIL=1
+shot ShortReads
+start
+up; up; sleep 2
+shot NavHidden
+XY=$(find_xy "~Saved")
+[ -n "$XY" ] && { down; down; down; sleep 1; tapText "~Saved" && sleep 2 && shot SavedBadge; }
+start
+if tapText "Small websites are having a moment again"; then
+  sleep 4
+  tapText "~More: open in browser" && sleep 2 && { crashed "reader menu" && FAIL=1; shot ReaderMenu; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+fi
+start --es open opening
+sleep 2; crashed "opening settings" && FAIL=1
+shot OpeningSettings
+start --es open feeds
+if tapScroll "Daily Maker"; then
+  sleep 3; crashed "feed insight" && FAIL=1
+  shot InsightCard
+  tapText "~You skip most" && sleep 3 && { crashed "insights" && FAIL=1; shot Insights; }
+fi
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.ShareActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://www.theverge.com/"
+sleep 8
+crashed "share sheet" && FAIL=1
+shot ShareSheet
+tapText "Save to read later" && sleep 6
+adb shell am start -W -n $PKG/.MainActivity --es open saved
+sleep 3
+shot SavedLink
+
 # 7. Dark mode
 adb shell cmd uimode night yes; sleep 2
 start

@@ -196,6 +196,9 @@ video, audio { width: 100%; border-radius: 20px; margin: 12px 0; background: #00
 .video .tag { position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 8px; background: rgba(12,18,17,.65); color: #fff; font: 600 12px Roboto, sans-serif; }
 .imgoff { display: block; width: 100%; padding: 22px; margin: 12px 0; border: 1px dashed ${c.divider}; border-radius: 20px; background: ${c.card}; color: ${c.muted}; font: 500 14px Roboto, sans-serif; }
 .lead img { border-radius: 24px; }
+/* Wide screens: text stays about 70 characters a line; the lead picture can go a little wider */
+@media (min-width: 720px) { body { max-width: 660px; margin: 0 auto; } }
+@media (min-width: 920px) { .lead { margin-left: -90px; margin-right: -90px; } }
 </style></head><body>
 <div class="src">${esc(story.feedTitle)}${if (story.alsoIn.isNotEmpty()) "<span class=\"also\"> · also in " + esc(story.alsoIn.joinToString(" and ")) + "</span>" else ""}</div>
 <div class="meta">${esc(meta)}</div>

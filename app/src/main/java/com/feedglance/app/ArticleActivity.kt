@@ -39,9 +39,12 @@ class ArticleActivity : AppCompatActivity(), ReaderPane.Host {
             val isEpisode = episode.storyChanged(s)
             pane.listen.visibility = if (isEpisode) View.GONE else View.VISIBLE
         }
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (!pane.leaveFullscreen()) finish() }
-        })
+        // Back is the system's own (with Android's predictive back animation), except while a video is full screen
+        val leaveVideo = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() { pane.leaveFullscreen() }
+        }
+        onBackPressedDispatcher.addCallback(this, leaveVideo)
+        pane.onFullscreenChanged = { leaveVideo.isEnabled = it }
         pane.load(intent.getLongExtra("id", -1), markRead = true)
     }
 

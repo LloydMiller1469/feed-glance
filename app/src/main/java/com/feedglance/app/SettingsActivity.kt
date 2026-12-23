@@ -128,6 +128,7 @@ class SettingsActivity : AppCompatActivity() {
         ui.choice("Keep stories for", listOf("1 week", "1 month", "3 months"), keep.indexOf(prefs.keepDays).let { if (it < 0) 1 else it }) { prefs.keepDays = keep[it] }
         ui.note("Saved stories are kept until you remove them. Stories and pictures you've opened stay readable offline.")
 
+        ui.row(R.drawable.ic_external, "Opening stories", when (prefs.openIn) { "tab" -> "In a browser tab"; "browser" -> "In your browser app"; else -> "In the Feed Glance reader" }) { OpeningActivity.open(this) }
         ui.row(R.drawable.ic_offline, "Offline reading", "Download stories ahead, on Wi‑Fi") { OfflineActivity.open(this) }
 
         ui.section("Your feeds")

@@ -44,6 +44,15 @@
     </style>
 
     <!-- Pictures full screen: always dark -->
+    <!-- Share sheet: only the sheet shows, over whatever app you shared from -->
+    <style name="Theme.FeedGlance.Share" parent="Theme.FeedGlance">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <style name="Theme.FeedGlance.Viewer" parent="Theme.FeedGlance">
         <item name="android:colorBackground">#FF0C1211</item>
         <!-- See-through, so the article stays behind while a picture zooms in and out of it -->

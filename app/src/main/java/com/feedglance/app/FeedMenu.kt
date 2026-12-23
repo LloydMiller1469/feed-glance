@@ -76,19 +76,28 @@ object FeedMenu {
                 .show()
         }
         if (feed.siteUrl != null) ui.row(R.drawable.ic_globe, "Open website", FeedParser.hostOf(feed.siteUrl)) { openLink(activity, feed.siteUrl) }
+        ui.switch("Open stories in the browser", "For sites that read better on their own pages", feed.openExternal) { on ->
+            activity.lifecycleScope.launch { withContext(Dispatchers.IO) { db.setOpenExternal(feed.id, on) } }
+        }
+        ui.row(R.drawable.ic_chart, "Insights", "How often it posts, and how much you read") { sheet.dismiss(); InsightsActivity.open(activity, feed.id) }
         ui.row(R.drawable.ic_trash, "Unfollow", null, chevron = false, danger = true) {
             sheet.dismiss()
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("Unfollow ${feed.title}?")
-                .setMessage("Its stories leave your lists. Stories you saved from it are removed too.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Unfollow") { _, _ ->
-                    activity.lifecycleScope.launch { withContext(Dispatchers.IO) { db.deleteFeed(feed.id) }; changed(true) }
-                }
-                .show()
+            confirmUnfollow(activity, feed) { changed(true) }
         }
         sheet.setContentView(NestedScrollView(activity).apply { addView(content) })
         sheet.show()
+    }
+
+    fun confirmUnfollow(activity: AppCompatActivity, feed: Feed, done: () -> Unit) {
+        val db = Db.get(activity)
+        MaterialAlertDialogBuilder(activity)
+            .setTitle("Unfollow ${feed.title}?")
+            .setMessage("Its stories leave your lists. Stories you saved from it are removed too.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Unfollow") { _, _ ->
+                activity.lifecycleScope.launch { withContext(Dispatchers.IO) { db.deleteFeed(feed.id) }; done() }
+            }
+            .show()
     }
 
     /** Tick the feeds to keep at the top of Today. */
