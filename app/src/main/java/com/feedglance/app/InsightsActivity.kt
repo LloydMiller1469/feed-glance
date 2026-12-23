@@ -58,7 +58,7 @@ class InsightsActivity : PageActivity() {
         listOf(
             (if (perWeek >= 1 || perWeek == 0.0) Math.round(perWeek).toString() else "<1") to "stories a week",
             (if (me.posted == 0) "–" else "${Math.round(me.share * 100)}%") to "that you open",
-            (if (me.lastOpened == 0L) "never" else agoPhrase(me.lastOpened).lowercase().removeSuffix(" ago")) to "since you last read"
+            (if (me.lastOpened == 0L) "never" else sinceSpan(me.lastOpened, short = true)) to "since you last read"
         ).forEachIndexed { i, (v, l) ->
             tiles.addView(tile(v, l), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(8) })
         }

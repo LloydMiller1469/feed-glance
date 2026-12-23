@@ -64,6 +64,19 @@ fun agoPhrase(ms: Long): String =
     if (System.currentTimeMillis() - ms < 60_000L) "just now"
     else DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
 
+/** How long ago, as a length of time: "3 days", "6 weeks", "2 months". */
+fun sinceSpan(ms: Long, short: Boolean = false): String {
+    val days = ((System.currentTimeMillis() - ms) / 86_400_000L).toInt()
+    fun unit(n: Int, one: String, many: String, abbr: String) = if (short) "$n $abbr" else "$n " + if (n == 1) one else many
+    return when {
+        days < 1 -> if (short) "today" else "a day"
+        days < 14 -> unit(days, "day", "days", "d")
+        days < 60 -> unit(days / 7, "week", "weeks", "wk")
+        days < 730 -> unit(days / 30, "month", "months", "mo")
+        else -> unit(days / 365, "year", "years", "yr")
+    }
+}
+
 /** The heading for a day in a list of stories. */
 fun dayLabel(ms: Long, afterHero: Boolean): String {
     val now = Calendar.getInstance()

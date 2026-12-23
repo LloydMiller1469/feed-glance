@@ -58,6 +58,12 @@ PY
 
 tapText() {
   XY=$(find_xy "$1")
+  # Something low on the screen may sit under the floating tab bar: nudge the list up a little first
+  # (only for long labels such as story titles; buttons on the bars stay where they are)
+  if [ -n "$XY" ] && [ ${#1} -gt 24 ] && [ "${XY#* }" -gt $((H * 83 / 100)) ]; then
+    adb shell input swipe $((W / 2)) $((H * 6 / 10)) $((W / 2)) $((H * 4 / 10)) 400; sleep 1
+    XY=$(find_xy "$1")
+  fi
   if [ -n "$XY" ]; then adb shell input tap $XY; return 0; fi
   echo "(couldn't find \"$1\" on screen)"; return 1
 }

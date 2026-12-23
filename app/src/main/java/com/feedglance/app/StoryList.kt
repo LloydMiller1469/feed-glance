@@ -413,7 +413,7 @@ class StoryList(
         v.findViewById<TextView>(R.id.insightTitle).text = "You skip most of ${i.title}"
         val weeks = Math.round(i.perWeek).toInt()
         v.findViewById<TextView>(R.id.insightText).text = "It posts about $weeks " + (if (weeks == 1) "story" else "stories") + " a week. " +
-            "You've opened ${i.opened} of the last ${i.posted}" + (if (i.lastOpened == 0L) "." else ", none in " + agoPhrase(i.lastOpened).lowercase().removeSuffix(" ago") + ".")
+            "You've opened ${i.opened} of the last ${i.posted}" + (if (i.lastOpened == 0L) "." else ", none in " + sinceSpan(i.lastOpened) + ".")
         v.findViewById<View>(R.id.insightUnfollow).setOnClickListener { feed?.let { f -> FeedMenu.confirmUnfollow(activity, f) { activity.finish() } } }
         v.findViewById<View>(R.id.insightLess).setOnClickListener { b ->
             Haptics.confirm(b)
@@ -885,10 +885,11 @@ class StoryList(
         }
         val episode = Podcasts.lengthLabel(s)
         val length = if (episode == null) readingTime(s.words) else null
+        val sourceName = if (s.feedUrl == Db.LINKS) (s.author ?: FeedParser.hostOf(s.url ?: "")) else s.feedTitle
         val source = when {
-            history -> listOfNotNull(s.feedTitle, "read " + agoPhrase(s.openedAt).lowercase()).joinToString(" · ")
+            history -> listOfNotNull(sourceName, "read " + agoPhrase(s.openedAt).lowercase()).joinToString(" · ")
             mode == Mode.FEED -> listOfNotNull(episode, shortAge(s.published), length, if (episode == null && length == null) s.author else null).joinToString(" · ")
-            else -> listOfNotNull(s.feedTitle, episode, shortAge(s.published), length).joinToString(" · ")
+            else -> listOfNotNull(sourceName, episode, shortAge(s.published), length).joinToString(" · ")
         }
         v.findViewById<ImageButton>(R.id.storyPlay)?.let { play ->
             play.visibility = if (s.audioUrl != null) View.VISIBLE else View.GONE
