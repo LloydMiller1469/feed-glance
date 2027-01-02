@@ -248,6 +248,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
                 withContext(Dispatchers.IO) { db.setRead(listOf(s.id), true) }
             }
             story = s
+            bottomSince = 0L
             scrolledTo = s.readPos
             restoreFor = s.id
             activity.intent.putExtra("id", s.id)
@@ -332,6 +333,8 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         val total = web.contentHeight * activity.resources.displayMetrics.density - web.height
         progress.progress = if (total > 0) y / total else 1f
         if (restoreFor == -1L) scrolledTo = (progress.progress * 1000).toInt().coerceIn(0, 1000)
+        val atEnd = !web.canScrollVertically(1)
+        if (!atEnd) bottomSince = 0L else if (bottomSince == 0L) bottomSince = System.currentTimeMillis()
         val target = if (y > activity.dp(160)) 1f else 0f
         if (barTitle.alpha != target) barTitle.animate().alpha(target).setDuration(150).start()
     }
@@ -423,6 +426,14 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
     private var pullArmed = false
     private var pullReady = false
     private var pulling = false
+    private var pullPast = false
+    private var pullMode = "close"
+    /** When the page reached its end (0 while it isn't there). */
+    private var bottomSince = 0L
+    /** Far enough has to be held for a moment before letting go acts, so a quick flick never does. */
+    private val pullHold = Runnable {
+        if (pulling && pullPast) { pullReady = true; Haptics.tick(web); showPull(1f, true, pullMode) }
+    }
 
     /**
      * Only a fresh pull that starts when you're already at the bottom counts, so scrolling quickly
@@ -433,8 +444,11 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         if (mode == "off") return
         when (e.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> {
-                pullArmed = !web.canScrollVertically(1) && web.contentHeight > 0
-                pullStartY = e.rawY; pulling = false; pullReady = false
+                // Only once the end has been on screen for a moment: flicking down through a story never arms it
+                val atEnd = !web.canScrollVertically(1) && web.contentHeight > 0
+                if (atEnd && bottomSince == 0L) bottomSince = System.currentTimeMillis()
+                pullArmed = atEnd && System.currentTimeMillis() - bottomSince > 500
+                pullStartY = e.rawY; pulling = false; pullReady = false; pullPast = false; pullMode = mode
             }
             android.view.MotionEvent.ACTION_MOVE -> {
                 if (!pullArmed || e.pointerCount > 1) return
@@ -443,16 +457,18 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
                 if (!pulling) return
                 val goal = activity.dp(110).toFloat()
                 val f = (dy / goal).coerceIn(0f, 1.3f)
-                val ready = f >= 1f
-                if (ready != pullReady) {
-                    pullReady = ready
-                    if (ready) Haptics.tick(web)
+                val past = f >= 1f
+                if (past != pullPast) {
+                    pullPast = past
+                    web.removeCallbacks(pullHold)
+                    if (past) web.postDelayed(pullHold, 220) else pullReady = false
                 }
-                showPull(f, ready, mode)
+                showPull(f, pullReady, mode)
             }
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                val act = pulling && pullReady && e.actionMasked == android.view.MotionEvent.ACTION_UP
-                pulling = false; pullArmed = false; pullReady = false
+                web.removeCallbacks(pullHold)
+                val act = pulling && pullReady && pullPast && e.actionMasked == android.view.MotionEvent.ACTION_UP
+                pulling = false; pullArmed = false; pullReady = false; pullPast = false
                 if (act) finishPull(mode) else hidePull()
             }
         }
@@ -470,6 +486,11 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         card.setCompoundDrawables(icon, null, null, null)
         card.setTextColor(fg)
         card.backgroundTintList = ColorStateList.valueOf(if (ready) p.accent else p.chip)
+        // Above the podcast or Listen player, when one is showing
+        (card.layoutParams as FrameLayout.LayoutParams).let { lp ->
+            val want = activity.dp(96) + if (playerSlot.visibility == View.VISIBLE) playerSlot.height + activity.dp(8) else 0
+            if (lp.bottomMargin != want) { lp.bottomMargin = want; card.layoutParams = lp }
+        }
         card.visibility = View.VISIBLE
         card.alpha = (f * 1.6f).coerceAtMost(1f)
         card.translationY = (1f - f.coerceAtMost(1f)) * activity.dp(40)

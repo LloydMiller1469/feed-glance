@@ -380,8 +380,10 @@ for MODE in close next; do
   start --es pullAtEnd $MODE
   if tapText "Small websites are having a moment again"; then
     sleep 4
-    for i in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 2 / 10)) 150; sleep 1; done
+    # Quick flicks down through the story (and past its end) must not close it
+    for i in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 2 / 10)) 120; sleep 1; done
     sleep 1
+    shot "FlickedToEnd_$MODE"
     # Hold the pull part-way up to see the card, then let go
     X=$((W / 2)); Y0=$((H * 6 / 10))
     adb shell input motionevent DOWN $X $Y0
