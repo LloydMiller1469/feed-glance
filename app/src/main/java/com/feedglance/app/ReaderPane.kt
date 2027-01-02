@@ -169,7 +169,7 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         web.setOnScrollChangeListener { _, _, y, _, _ -> onScrolled(y) }
         fitBar()
         // Swipe sideways for the next or previous story
-        web.setOnTouchListener { _, e -> swipe.onTouchEvent(e); false }
+        web.setOnTouchListener { _, e -> swipe.onTouchEvent(e); pullAtEnd(e); false }
         applyPalette()
     }
 
@@ -399,6 +399,98 @@ class ReaderPane(private val activity: AppCompatActivity, val root: View, privat
         val hasNext = pos >= 0 && pos < ids.size - 1
         next.text = if (hasNext) "Next" else "Done"
         if (hasNext) next.setIconResource(R.drawable.ic_next) else next.setIconResource(R.drawable.ic_check)
+    }
+
+    // ---------------- Pull up at the end ----------------
+
+    /** The card that rises from under the reading bar while you pull up at the end of a story. */
+    private val pullCard: TextView by lazy {
+        TextView(activity).apply {
+            textSize = 15f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            gravity = Gravity.CENTER_VERTICAL
+            compoundDrawablePadding = activity.dp(8)
+            setPadding(activity.dp(16), 0, activity.dp(20), 0)
+            background = activity.getDrawable(R.drawable.pill)
+            elevation = activity.dp(3).toFloat()
+            visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            (bar.parent as ViewGroup).addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, activity.dp(44),
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = activity.dp(96) })
+        }
+    }
+    private var pullStartY = -1f
+    private var pullArmed = false
+    private var pullReady = false
+    private var pulling = false
+
+    /**
+     * Only a fresh pull that starts when you're already at the bottom counts, so scrolling quickly
+     * through the end of a story never closes it by accident.
+     */
+    private fun pullAtEnd(e: android.view.MotionEvent) {
+        val mode = prefs.pullAtEnd
+        if (mode == "off") return
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                pullArmed = !web.canScrollVertically(1) && web.contentHeight > 0
+                pullStartY = e.rawY; pulling = false; pullReady = false
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (!pullArmed || e.pointerCount > 1) return
+                val dy = pullStartY - e.rawY
+                if (!pulling && dy > activity.dp(12)) pulling = true
+                if (!pulling) return
+                val goal = activity.dp(110).toFloat()
+                val f = (dy / goal).coerceIn(0f, 1.3f)
+                val ready = f >= 1f
+                if (ready != pullReady) {
+                    pullReady = ready
+                    if (ready) Haptics.tick(web)
+                }
+                showPull(f, ready, mode)
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                val act = pulling && pullReady && e.actionMasked == android.view.MotionEvent.ACTION_UP
+                pulling = false; pullArmed = false; pullReady = false
+                if (act) finishPull(mode) else hidePull()
+            }
+        }
+    }
+
+    private fun showPull(f: Float, ready: Boolean, mode: String) {
+        val card = pullCard
+        val p = palette
+        val last = position() >= ids.size - 1
+        val closing = mode == "close" || last
+        card.text = if (ready) (if (closing) "Let go to close" else "Let go for the next story") else (if (closing) "Pull up to close" else "Pull up for the next story")
+        val icon = activity.getDrawable(if (closing) R.drawable.ic_close else R.drawable.ic_next)?.mutate()
+        val fg = if (ready) p.onAccent else p.onChip
+        icon?.setTint(fg); icon?.setBounds(0, 0, activity.dp(18), activity.dp(18))
+        card.setCompoundDrawables(icon, null, null, null)
+        card.setTextColor(fg)
+        card.backgroundTintList = ColorStateList.valueOf(if (ready) p.accent else p.chip)
+        card.visibility = View.VISIBLE
+        card.alpha = (f * 1.6f).coerceAtMost(1f)
+        card.translationY = (1f - f.coerceAtMost(1f)) * activity.dp(40)
+        val s = if (ready) 1.04f else 0.9f + 0.1f * f.coerceAtMost(1f)
+        card.scaleX = s; card.scaleY = s
+    }
+
+    private fun hidePull() {
+        val card = pullCard
+        if (card.visibility != View.VISIBLE) return
+        card.animate().alpha(0f).translationY(activity.dp(40).toFloat()).setDuration(160).withEndAction { card.visibility = View.GONE }.start()
+    }
+
+    private fun finishPull(mode: String) {
+        Haptics.confirm(web)
+        pullCard.visibility = View.GONE
+        val s = story ?: return
+        if (mode == "next" && position() < ids.size - 1) { step(1); return }
+        // Closing counts as finishing the story
+        if (!s.read) toggleRead()
+        host.closeReader()
     }
 
     fun step(dir: Int) {

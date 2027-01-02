@@ -106,6 +106,9 @@ class Prefs(context: Context) {
     fun insightDismissed(feedId: Long): Boolean = p.getLong("keep_$feedId", 0L) > System.currentTimeMillis() - 90 * 86_400_000L
     fun dismissInsight(feedId: Long) = p.edit().putLong("keep_$feedId", System.currentTimeMillis()).apply()
 
+    /** At the end of a story, a second pull up: "close", "next" (the next story) or "off". */
+    var pullAtEnd: String get() = str("pullAtEnd", "close"); set(v) = setStr("pullAtEnd", v)
+
     /** Today and Saved: oldest stories at the top instead of newest. Feeds can choose their own. */
     var oldestFirst: Boolean get() = bool("oldestFirst", false); set(v) = setBool("oldestFirst", v)
 

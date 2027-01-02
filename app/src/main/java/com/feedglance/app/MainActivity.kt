@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity(), StoryList.Host, ReaderPane.Host {
             prefs.todayFolder = intent.getStringExtra("folder")
             prefs.lengthFilter = intent.getStringExtra("length") ?: "any"
             prefs.openIn = intent.getStringExtra("openIn") ?: "reader"
+            prefs.pullAtEnd = intent.getStringExtra("pullAtEnd") ?: "close"
             prefs.readOnScroll = intent.getBooleanExtra("readOnScroll", false)
             prefs.alertWords = listOfNotNull(intent.getStringExtra("alertWord"))
         }

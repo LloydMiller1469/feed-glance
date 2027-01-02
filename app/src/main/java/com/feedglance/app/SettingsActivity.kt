@@ -78,6 +78,8 @@ class SettingsActivity : AppCompatActivity() {
         ui.choice("Page colour", listOf("App", "Light", "Paper", "Black"), pages.indexOf(prefs.readerTheme).coerceAtLeast(0)) { prefs.readerTheme = pages[it] }
         ui.choice("Font", listOf("Serif", "Sans serif"), if (prefs.serif) 0 else 1) { prefs.serif = it == 0 }
         ui.note("Text size, spacing and margins are in the Aa panel while you read.")
+        val pulls = listOf("close", "next", "off")
+        ui.choice("Pull up at the end of a story", listOf("Close it", "Next story", "Off"), pulls.indexOf(prefs.pullAtEnd).coerceAtLeast(0)) { prefs.pullAtEnd = pulls[it] }
         var muteSub: TextView? = null
         muteSub = ui.row(R.drawable.ic_mute, "Mute words", muteSummary()) { MuteActivity.open(this) }
         muteRow = muteSub

@@ -375,6 +375,25 @@ adb shell am start -W -n $PKG/.MainActivity --es open saved
 sleep 3
 shot SavedLink
 
+# 6i. Pull up at the end of a story to close it (or go to the next one)
+for MODE in close next; do
+  start --es pullAtEnd $MODE
+  if tapText "Small websites are having a moment again"; then
+    sleep 4
+    for i in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H * 7 / 10)) $((W / 2)) $((H * 2 / 10)) 150; sleep 1; done
+    sleep 1
+    # Hold the pull part-way up to see the card, then let go
+    X=$((W / 2)); Y0=$((H * 6 / 10))
+    adb shell input motionevent DOWN $X $Y0
+    for d in 20 45 70 100 130 160 190; do adb shell input motionevent MOVE $X $((Y0 - d)); done
+    sleep 1; shot "PullToClose_$MODE"
+    adb shell input motionevent UP $X $((Y0 - 190))
+    sleep 3
+    crashed "pull at the end ($MODE)" && FAIL=1
+    shot "AfterPull_$MODE"
+  fi
+done
+
 # 7. Dark mode
 adb shell cmd uimode night yes; sleep 2
 start
